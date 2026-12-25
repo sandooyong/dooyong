@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Platform Admin — จัดการหลายร้าน</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./v7-config.js"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+  <main class="max-w-6xl mx-auto p-4 sm:p-6 space-y-5">
+    <header class="flex flex-wrap items-center justify-between gap-3 bg-slate-900 text-white p-4 rounded-2xl">
+      <div>
+        <h1 class="text-lg font-bold">Platform Admin</h1>
+        <p class="text-xs text-slate-300">สร้างร้าน ผูกอีเมลแอดมิน/ไรเดอร์แยกแต่ละร้าน ตั้งวันหมดอายุ ธีมสี พิกัด LINE LIFF และเมนู</p>
+      </div>
+      <button id="logoutBtn" type="button" class="hidden px-3 py-2 rounded-xl bg-rose-600 text-xs font-bold">ออกจากระบบ</button>
+    </header>
+
+    <section id="loginBox" class="bg-white p-5 rounded-2xl border max-w-md mx-auto space-y-3">
+      <h2 class="font-bold">เข้าสู่ระบบเจ้าของแพลตฟอร์ม</h2>
+      <input id="email" type="email" placeholder="อีเมล" class="w-full border rounded-xl px-3 py-2 text-sm" />
+      <input id="pass" type="password" placeholder="รหัสผ่าน" class="w-full border rounded-xl px-3 py-2 text-sm" />
+      <button id="loginBtn" type="button" class="w-full py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold">เข้าสู่ระบบ</button>
+      <p id="loginMsg" class="text-xs text-rose-600"></p>
+    </section>
+
+    <div id="appBox" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <section class="lg:col-span-4 bg-white p-4 rounded-2xl border space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="font-bold text-sm">รายชื่อร้านทั้งหมด</h2>
+          <div class="flex gap-1.5">
+            <button id="newShopBtn" type="button" class="text-xs px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold">+ ร้านใหม่</button>
+            <button id="reloadShopsBtn" type="button" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 font-bold">รีเฟรช</button>
+          </div>
+        </div>
+        <div id="shopsList" class="space-y-2 text-xs"></div>
+      </section>
+
+      <section class="lg:col-span-8 space-y-5">
+        <form id="shopForm" class="bg-white p-4 rounded-2xl border space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="font-bold">สร้างร้าน / แก้ไขร้าน & วันหมดอายุ & ธีมสี</h2>
+            <span id="editingShopBadge" class="text-xs font-mono text-slate-500">โหมด: สร้างร้านใหม่</span>
+          </div>
+          <div class="grid sm:grid-cols-2 gap-2.5">
+            <input id="shopId" type="hidden" />
+            <input id="slug" placeholder="slug เช่น cafe-b" required class="border rounded-xl px-3 py-2 text-sm" />
+            <input id="name" placeholder="ชื่อร้าน" required class="border rounded-xl px-3 py-2 text-sm" />
+            <select id="status" class="border rounded-xl px-3 py-2 text-sm">
+              <option value="trial">trial</option>
+              <option value="active">active</option>
+              <option value="suspended">suspended (ระงับใช้งาน)</option>
+            </select>
+            <input id="expiresAt" type="datetime-local" class="border rounded-xl px-3 py-2 text-sm" />
+            <input id="logoUrl" placeholder="URL โลโก้ร้าน" class="border rounded-xl px-3 py-2 text-sm" />
+            <input id="qrUrl" placeholder="URL QR Pay" class="border rounded-xl px-3 py-2 text-sm" />
+            <input id="lat" type="number" step="any" placeholder="ละติจูด (lat) เช่น 8.371476" class="border rounded-xl px-3 py-2 text-sm" />
+            <input id="lng" type="number" step="any" placeholder="ลองจิจูด (lng) เช่น 98.298319" class="border rounded-xl px-3 py-2 text-sm" />
+            <input id="liffId" placeholder="LINE LIFF ID รายร้าน (เช่น 2013248887-...)" class="sm:col-span-2 border rounded-xl px-3 py-2 text-sm" />
+
+            <div class="sm:col-span-2 bg-slate-50 border rounded-xl p-3 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-bold text-slate-700">ธีมสีร้าน (เลือก Preset หรือปรับเอง)</span>
+                <div id="themePresets" class="flex flex-wrap gap-1.5">
+                  <button type="button" data-p="#0f172a" data-a="#2563eb" data-s="#059669" class="preset-btn px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-white hover:bg-slate-100">กรม-ฟ้า (เดิม)</button>
+                  <button type="button" data-p="#3b2f2f" data-a="#b45309" data-s="#15803d" class="preset-btn px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-white hover:bg-slate-100">คาเฟ่คลาสสิก</button>
+                  <button type="button" data-p="#14532d" data-a="#65a30d" data-s="#0f766e" class="preset-btn px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-white hover:bg-slate-100">มัทฉะ</button>
+                  <button type="button" data-p="#18181b" data-a="#d97706" data-s="#059669" class="preset-btn px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-white hover:bg-slate-100">ดำ-ทอง</button>
+                  <button type="button" data-p="#7c2d12" data-a="#ea580c" data-s="#16a34a" class="preset-btn px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-white hover:bg-slate-100">ชานม-ส้ม</button>
+                </div>
+              </div>
+
+              <div class="grid sm:grid-cols-3 gap-2">
+                <label class="flex items-center justify-between border bg-white rounded-xl px-3 py-2 text-xs">
+                  <span>สีหลักเข้ม</span>
+                  <input id="primaryColor" type="color" value="#0f172a" />
+                </label>
+                <label class="flex items-center justify-between border bg-white rounded-xl px-3 py-2 text-xs">
+                  <span>สีเน้นสว่าง</span>
+                  <input id="accentColor" type="color" value="#2563eb" />
+                </label>
+                <label class="flex items-center justify-between border bg-white rounded-xl px-3 py-2 text-xs">
+                  <span>สีสำเร็จ/ยืนยัน</span>
+                  <input id="successColor" type="color" value="#059669" />
+                </label>
+              </div>
+
+              <div class="space-y-1.5 pt-1">
+                <div id="previewHeader" class="rounded-xl px-3.5 py-2.5 text-white text-xs font-bold flex items-center justify-between" style="background:#0f172a">
+                  <span id="previewShopName">ชื่อร้านตัวอย่าง</span>
+                  <span id="previewBadge" class="px-2 py-0.5 rounded-full text-[10px]" style="background:#2563eb">ตะกร้า 2</span>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <span id="previewPrimaryBtn" class="px-3 py-1.5 rounded-lg text-xs font-bold text-white" style="background:#0f172a">+ เพิ่ม / เข้าระบบ</span>
+                  <span id="previewAccentBtn" class="px-3 py-1.5 rounded-lg text-xs font-bold text-white" style="background:#2563eb">รีเฟรช / แท็บที่เลือก</span>
+                  <span id="previewSuccessBtn" class="px-3 py-1.5 rounded-lg text-xs font-bold text-white" style="background:#059669">ยืนยันออเดอร์ / ส่งสลิป</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="submit" class="px-4 py-2.5 rounded-xl bg-blue-700 text-white text-sm font-bold">บันทึกร้าน</button>
+            <button id="deleteShopBtn" type="button" class="hidden px-4 py-2.5 rounded-xl bg-rose-600 text-white text-sm font-bold">ลบร้านนี้</button>
+          </div>
+          <p id="shopMsg" class="text-xs text-slate-600"></p>
+        </form>
+
+        <section class="bg-white p-4 rounded-2xl border space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-bold">สร้าง / ผูกบัญชีเข้าร้าน (แยกอีเมลแต่ละร้าน)</h2>
+            <label class="text-xs text-slate-600 flex items-center gap-1.5">
+              <input id="resetExistingPass" type="checkbox" /> รีเซ็ตรหัสผ่านบัญชีเดิมด้วย (ถ้าไม่ติ๊ก จะไม่ทับรหัสเดิม)
+            </label>
+          </div>
+
+          <form id="adminAccountForm" class="space-y-2.5 border-b pb-4">
+            <p class="text-xs font-bold text-slate-700">1. บัญชีแอดมินร้าน (admin.html)</p>
+            <div class="grid sm:grid-cols-3 gap-2.5">
+              <input id="adminEmail" type="email" placeholder="อีเมลแอดมินร้าน" required class="border rounded-xl px-3 py-2 text-sm" />
+              <input id="adminTempPass" type="password" minlength="8" placeholder="รหัสผ่านเริ่มต้น (อย่างน้อย 8 ตัว)" required class="border rounded-xl px-3 py-2 text-sm" />
+              <button type="submit" class="rounded-xl bg-blue-700 text-white text-sm font-bold py-2">สร้าง/ผูกแอดมิน</button>
+            </div>
+          </form>
+
+          <form id="riderAccountForm" class="space-y-2.5">
+            <p class="text-xs font-bold text-slate-700">2. บัญชีไรเดอร์ (rider.html)</p>
+            <div class="grid sm:grid-cols-3 gap-2.5">
+              <input id="riderEmail" type="email" placeholder="อีเมลไรเดอร์" required class="border rounded-xl px-3 py-2 text-sm" />
+              <input id="riderTempPass" type="password" minlength="8" placeholder="รหัสผ่านเริ่มต้น (อย่างน้อย 8 ตัว)" required class="border rounded-xl px-3 py-2 text-sm" />
+              <button type="submit" class="rounded-xl bg-slate-900 text-white text-sm font-bold py-2">สร้าง/ผูกไรเดอร์</button>
+            </div>
+          </form>
+
+          <div class="pt-3 border-t space-y-2">
+            <p class="text-xs font-bold text-slate-700">บัญชีที่ผูกกับร้านนี้</p>
+            <div id="shopMembersList" class="space-y-1.5 text-xs"></div>
+          </div>
+
+          <p id="memberMsg" class="text-xs text-slate-600"></p>
+        </section>
+
+        <form id="productForm" class="bg-white p-4 rounded-2xl border space-y-3">
+          <h2 class="font-bold">เพิ่ม / แก้ไขเมนู & รูปภาพของร้านที่เลือก</h2>
+          <input id="prodId" type="hidden" />
+          <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <input id="prodName" placeholder="ชื่อเมนู" required class="border rounded-xl px-3 py-2 text-sm" />
+            <input id="prodPrice" type="number" min="0" placeholder="ราคา (บาท)" required class="border rounded-xl px-3 py-2 text-sm" />
+            <select id="prodCategory" class="border rounded-xl px-3 py-2 text-sm">
+              <option value="เครื่องดื่ม">เครื่องดื่ม</option>
+              <option value="กาแฟ">กาแฟ</option>
+              <option value="ชาและอื่นๆ">ชาและอื่นๆ</option>
+              <option value="อาหาร">อาหาร</option>
+              <option value="ของหวาน">ของหวาน</option>
+              <option value="__custom__">+ พิมพ์หมวดใหม่...</option>
+            </select>
+            <input id="prodFile" type="file" accept="image/*" class="border rounded-xl px-2 py-1.5 text-xs" />
+          </div>
+          <div class="grid sm:grid-cols-2 gap-2.5">
+            <input id="prodCustomCategory" placeholder="ชื่อหมวดใหม่ (กรณีเลือก + พิมพ์หมวดใหม่)" class="hidden border rounded-xl px-3 py-2 text-sm" />
+            <input id="prodBadge" placeholder="ป้ายกำกับ เช่น ร้อน / เย็น / แนะนำ" class="border rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="saveProdBtn" type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-700 text-white text-sm font-bold">บันทึกเมนู</button>
+            <button id="cancelEditProdBtn" type="button" class="hidden px-4 py-2.5 rounded-xl bg-slate-200 text-slate-700 text-sm font-bold">ยกเลิกแก้ไข</button>
+          </div>
+          <div id="productsList" class="grid sm:grid-cols-2 gap-2 pt-2 text-xs"></div>
+          <p id="prodMsg" class="text-xs text-slate-600"></p>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const CFG = window.DOOYONG_V7 || window.DOYO_V7_CONFIG || {};
+    const API_BASE = (CFG.functionBase || CFG.edgeFunctionUrl || '').replace(/\/+$/, '');
+    const sb = window.supabase.createClient(CFG.supabaseUrl || '', CFG.supabaseAnonKey || '');
+    let token = '', shops = [], selectedShop = null, currentProducts = [];
+    const $ = (id) => document.getElementById(id);
+
+    function esc(v) {
+      return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    async function api(path, opts = {}) {
+      const { data: sData } = await sb.auth.getSession();
+      const activeToken = sData?.session?.access_token || token;
+      if (!activeToken) throw new Error('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่');
+      token = activeToken;
+
+      const res = await fetch(`${API_BASE}/${path.replace(/^\/+/, '')}`, {
+        ...opts,
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: CFG.supabaseAnonKey || '',
+          Authorization: `Bearer ${activeToken}`,
+          ...(opts.headers || {}),
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    function readableText(hex) {
+      const c = (hex || '#0f172a').replace('#', '');
+      const r = parseInt(c.slice(0, 2), 16) || 0;
+      const g = parseInt(c.slice(2, 4), 16) || 0;
+      const b = parseInt(c.slice(4, 6), 16) || 0;
+      return (r * 299 + g * 587 + b * 114) / 1000 > 155 ? '#0f172a' : '#ffffff';
+    }
+
+    function updateThemePreview() {
+      const p = $('primaryColor').value;
+      const a = $('accentColor').value;
+      const s = $('successColor').value;
+      $('previewShopName').textContent = $('name').value.trim() || 'ชื่อร้านตัวอย่าง';
+      $('previewHeader').style.background = p;
+      $('previewHeader').style.color = readableText(p);
+      $('previewPrimaryBtn').style.background = p;
+      $('previewPrimaryBtn').style.color = readableText(p);
+      $('previewAccentBtn').style.background = a;
+      $('previewAccentBtn').style.color = readableText(a);
+      $('previewBadge').style.background = a;
+      $('previewBadge').style.color = readableText(a);
+      $('previewSuccessBtn').style.background = s;
+      $('previewSuccessBtn').style.color = readableText(s);
+    }
+
+    function resetProductForm() {
+      $('prodId').value = '';
+      $('prodName').value = '';
+      $('prodPrice').value = '';
+      $('prodBadge').value = '';
+      $('prodCustomCategory').value = '';
+      $('prodCustomCategory').classList.add('hidden');
+      $('prodCategory').value = 'เครื่องดื่ม';
+      $('prodFile').value = '';
+      $('saveProdBtn').textContent = 'บันทึกเมนู';
+      $('cancelEditProdBtn').classList.add('hidden');
+    }
+
+    function clearMemberInputs() {
+      $('adminEmail').value = '';
+      $('adminTempPass').value = '';
+      $('riderEmail').value = '';
+      $('riderTempPass').value = '';
+      $('resetExistingPass').checked = false;
+    }
+
+    function renderShopsList() {
+      $('shopsList').innerHTML = shops.map((s) => `
+        <button type="button" data-id="${esc(s.id)}" class="w-full text-left p-3 rounded-xl border ${selectedShop?.id === s.id ? 'border-blue-600 bg-blue-50' : 'border-slate-200 bg-slate-50'}">
+          <div class="font-bold text-slate-900">${esc(s.name)} <span class="font-mono text-[11px] text-slate-500">(${esc(s.slug)})</span></div>
+          <div class="text-[11px] text-slate-600">สถานะ: ${esc(s.status)} • หมดอายุ: ${s.expires_at ? new Date(s.expires_at).toLocaleDateString('th-TH') : '-'}</div>
+        </button>`).join('') || 'ยังไม่มีร้าน';
+      document.querySelectorAll('#shopsList [data-id]').forEach((el) => (el.onclick = () => selectShop(el.dataset.id)));
+    }
+
+    async function loadShops() {
+      const data = await api('platform/shops');
+      shops = data.shops || [];
+      renderShopsList();
+    }
+
+    async function loadShopMembers() {
+      if (!selectedShop) { $('shopMembersList').innerHTML = ''; return; }
+      const data = await api(`platform/members?shopId=${encodeURIComponent(selectedShop.id)}`);
+      const list = data.members || [];
+      $('shopMembersList').innerHTML = list.length
+        ? list.map((m) => `
+          <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 border">
+            <div class="min-w-0">
+              <span class="font-mono font-bold text-slate-900">${esc(m.email || m.user_id)}</span>
+              <span class="ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${m.role === 'rider' ? 'bg-sky-100 text-sky-800' : 'bg-emerald-100 text-emerald-800'}">${esc(m.role)}</span>
+            </div>
+            <button type="button" data-unmember="${esc(m.user_id)}" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 font-bold text-[11px]">ถอดสิทธิ์</button>
+          </div>`).join('')
+        : '<p class="text-slate-400">ยังไม่มีบัญชีแอดมิน/ไรเดอร์ในร้านนี้</p>';
+
+      document.querySelectorAll('[data-unmember]').forEach((btn) => {
+        btn.onclick = async () => {
+          if (!confirm('ถอดสิทธิ์บัญชีนี้ออกจากร้านนี้?')) return;
+          await api(`platform/members?shopId=${encodeURIComponent(selectedShop.id)}&userId=${encodeURIComponent(btn.dataset.unmember)}`, { method: 'DELETE' });
+          await loadShopMembers();
+        };
+      });
+    }
+
+    function resetShopFormForCreate() {
+      selectedShop = null;
+      $('shopId').value = '';
+      $('slug').value = '';
+      $('name').value = '';
+      $('status').value = 'trial';
+      $('expiresAt').value = '';
+      $('logoUrl').value = '';
+      $('qrUrl').value = '';
+      $('lat').value = '';
+      $('lng').value = '';
+      $('liffId').value = '';
+      $('primaryColor').value = '#0f172a';
+      $('accentColor').value = '#2563eb';
+      $('successColor').value = '#059669';
+      $('editingShopBadge').textContent = 'โหมด: สร้างร้านใหม่';
+      $('deleteShopBtn').classList.add('hidden');
+      $('productsList').innerHTML = '';
+      $('shopMembersList').innerHTML = '';
+      currentProducts = [];
+      clearMemberInputs();
+      resetProductForm();
+      updateThemePreview();
+      renderShopsList();
+    }
+
+    async function selectShop(id) {
+      selectedShop = shops.find((s) => s.id === id) || null;
+      if (!selectedShop) return;
+      $('shopId').value = selectedShop.id;
+      $('slug').value = selectedShop.slug || '';
+      $('name').value = selectedShop.name || '';
+      $('status').value = selectedShop.status || 'trial';
+      $('expiresAt').value = selectedShop.expires_at ? selectedShop.expires_at.slice(0, 16) : '';
+      const st = selectedShop.settings || {};
+      $('logoUrl').value = st.logoUrl || '';
+      $('qrUrl').value = st.qrImageUrl || '';
+      $('lat').value = st.lat ?? selectedShop.lat ?? '';
+      $('lng').value = st.lng ?? selectedShop.lng ?? '';
+      $('liffId').value = st.liffId || selectedShop.liffId || '';
+      $('primaryColor').value = st.primaryColor || '#0f172a';
+      $('accentColor').value = st.accentColor || '#2563eb';
+      $('successColor').value = st.successColor || '#059669';
+      $('editingShopBadge').textContent = `แก้ไข: ${selectedShop.slug}`;
+      $('deleteShopBtn').classList.remove('hidden');
+      clearMemberInputs();
+      resetProductForm();
+      updateThemePreview();
+      renderShopsList();
+      await Promise.all([loadProducts(), loadShopMembers()]);
+    }
+
+    async function loadProducts() {
+      if (!selectedShop) return;
+      const data = await api(`store?shop=${encodeURIComponent(selectedShop.slug)}`);
+      currentProducts = data.products || [];
+      $('productsList').innerHTML = currentProducts.map((p) => `
+        <div class="p-2.5 rounded-xl border flex items-center gap-2.5 bg-slate-50">
+          ${p.imageUrl ? `<img src="${esc(p.imageUrl)}" class="w-11 h-11 rounded-lg object-cover bg-white shrink-0" />` : ''}
+          <div class="min-w-0 flex-1">
+            <div class="font-bold truncate">${esc(p.name)}</div>
+            <div class="text-slate-600">${esc(p.category || 'ทั่วไป')} • ${Number(p.price || 0)} บาท • ${p.enabled ? 'พร้อมขาย' : 'หมด'}</div>
+          </div>
+          <div class="flex flex-col gap-1 shrink-0">
+            <button type="button" data-edit-prod="${esc(p.id)}" class="px-2 py-1 rounded-lg bg-amber-100 text-amber-800 font-bold text-[11px]">แก้ไข</button>
+            <button type="button" data-del-prod="${esc(p.id)}" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 font-bold text-[11px]">ลบ</button>
+          </div>
+        </div>`).join('') || '<div class="text-slate-500">ยังไม่มีเมนู</div>';
+
+      document.querySelectorAll('[data-edit-prod]').forEach((btn) => {
+        btn.onclick = () => {
+          const p = currentProducts.find((x) => String(x.id) === btn.dataset.editProd);
+          if (!p) return;
+          $('prodId').value = p.id;
+          $('prodName').value = p.name || '';
+          $('prodPrice').value = p.price ?? '';
+          $('prodBadge').value = p.badge || '';
+          const presetOpts = Array.from($('prodCategory').options).map((o) => o.value);
+          if (presetOpts.includes(p.category)) {
+            $('prodCategory').value = p.category;
+            $('prodCustomCategory').classList.add('hidden');
+            $('prodCustomCategory').value = '';
+          } else {
+            $('prodCategory').value = '__custom__';
+            $('prodCustomCategory').classList.remove('hidden');
+            $('prodCustomCategory').value = p.category || '';
+          }
+          $('saveProdBtn').textContent = 'อัปเดตเมนู';
+          $('cancelEditProdBtn').classList.remove('hidden');
+          $('prodName').focus();
+        };
+      });
+
+      document.querySelectorAll('[data-del-prod]').forEach((btn) => {
+        btn.onclick = async () => {
+          const p = currentProducts.find((x) => String(x.id) === btn.dataset.delProd);
+          if (!p || !confirm(`ยืนยันลบเมนู "${p.name}"?`)) return;
+          await api(`platform/products/${encodeURIComponent(p.id)}`, { method: 'DELETE' });
+          if ($('prodId').value === String(p.id)) resetProductForm();
+          await loadProducts();
+        };
+      });
+    }
+
+    async function createOrBindAccount(role, emailInputId, passInputId) {
+      if (!selectedShop) return alert('เลือกร้านก่อนครับ');
+      const email = $(emailInputId).value.trim();
+      const password = $(passInputId).value;
+      const resetPassword = $('resetExistingPass').checked;
+      await api('platform/members', {
+        method: 'POST',
+        body: JSON.stringify({ shopId: selectedShop.id, email, password, resetPassword, role, active: true }),
+      });
+      $('memberMsg').textContent = `บันทึก ${role} (${email}) ให้ร้าน ${selectedShop.slug} เรียบร้อย`;
+      $(emailInputId).value = '';
+      $(passInputId).value = '';
+      await loadShopMembers();
+    }
+
+    document.querySelectorAll('.preset-btn').forEach((btn) => {
+      btn.onclick = () => {
+        $('primaryColor').value = btn.dataset.p;
+        $('accentColor').value = btn.dataset.a;
+        $('successColor').value = btn.dataset.s;
+        updateThemePreview();
+      };
+    });
+    ['primaryColor', 'accentColor', 'successColor', 'name'].forEach((id) => $(id).addEventListener('input', updateThemePreview));
+    $('prodCategory').onchange = () => $('prodCustomCategory').classList.toggle('hidden', $('prodCategory').value !== '__custom__');
+    function getSelectedCategory() {
+      return $('prodCategory').value === '__custom__' ? ($('prodCustomCategory').value.trim() || 'อื่นๆ') : $('prodCategory').value;
+    }
+    $('cancelEditProdBtn').onclick = resetProductForm;
+
+    $('deleteShopBtn').onclick = async () => {
+      if (!selectedShop || !confirm(`ยืนยันลบร้าน "${selectedShop.name}" (${selectedShop.slug}) ถาวร?`)) return;
+      await api(`platform/shops/${encodeURIComponent(selectedShop.id)}`, { method: 'DELETE' });
+      resetShopFormForCreate();
+      await loadShops();
+    };
+
+    $('adminAccountForm').onsubmit = (e) => {
+      e.preventDefault();
+      createOrBindAccount('shop_admin', 'adminEmail', 'adminTempPass').catch((err) => ($('memberMsg').textContent = err.message));
+    };
+    $('riderAccountForm').onsubmit = (e) => {
+      e.preventDefault();
+      createOrBindAccount('rider', 'riderEmail', 'riderTempPass').catch((err) => ($('memberMsg').textContent = err.message));
+    };
+
+    $('loginBtn').onclick = async () => {
+      const { data, error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('pass').value });
+      if (error) { $('loginMsg').textContent = error.message; return; }
+      token = data.session.access_token;
+      $('loginBox').classList.add('hidden');
+      $('appBox').classList.remove('hidden');
+      $('logoutBtn').classList.remove('hidden');
+      updateThemePreview();
+      await loadShops();
+      if (shops[0]) await selectShop(shops[0].id);
+    };
+
+    $('logoutBtn').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+    $('newShopBtn').onclick = resetShopFormForCreate;
+    $('reloadShopsBtn').onclick = () => loadShops().catch((e) => alert(e.message));
+
+    $('shopForm').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const prevSettings = selectedShop?.settings && typeof selectedShop.settings === 'object' ? selectedShop.settings : {};
+        const rawLat = $('lat').value.trim();
+        const rawLng = $('lng').value.trim();
+        const parsedLat = rawLat === '' ? undefined : Number(rawLat);
+        const parsedLng = rawLng === '' ? undefined : Number(rawLng);
+        const liffId = $('liffId').value.trim();
+        const payload = {
+          id: $('shopId').value || undefined,
+          slug: $('slug').value.trim(),
+          name: $('name').value.trim(),
+          status: $('status').value,
+          expiresAt: $('expiresAt').value ? new Date($('expiresAt').value).toISOString() : null,
+          settings: {
+            ...prevSettings,
+            logoUrl: $('logoUrl').value.trim(),
+            qrImageUrl: $('qrUrl').value.trim(),
+            lat: Number.isFinite(parsedLat) ? parsedLat : null,
+            lng: Number.isFinite(parsedLng) ? parsedLng : null,
+            liffId,
+            primaryColor: $('primaryColor').value,
+            accentColor: $('accentColor').value,
+            successColor: $('successColor').value,
+          },
+        };
+        const res = await api('platform/shops', { method: 'POST', body: JSON.stringify(payload) });
+        $('shopMsg').textContent = 'บันทึกร้านเรียบร้อย';
+        await loadShops();
+        if (res.shop?.id) await selectShop(res.shop.id);
+      } catch (err) { $('shopMsg').textContent = err.message; }
+    };
+
+    $('productForm').onsubmit = async (e) => {
+      e.preventDefault();
+      if (!selectedShop) return alert('เลือกร้านก่อนครับ');
+      try {
+        let imagePath = '';
+        const file = $('prodFile').files?.[0];
+        if (file) {
+          const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+          const up = await api('platform/product-upload-url', { method: 'POST', body: JSON.stringify({ shopId: selectedShop.id, extension: ext }) });
+          const put = await fetch(up.signedUrl, { method: 'PUT', headers: { 'Content-Type': file.type || 'image/jpeg' }, body: file });
+          if (!put.ok) throw new Error('อัปโหลดรูปเมนูไม่สำเร็จ');
+          imagePath = up.path;
+        }
+        const editingId = $('prodId').value.trim();
+        await api('platform/products', {
+          method: 'POST',
+          body: JSON.stringify({
+            id: editingId || undefined,
+            shopId: selectedShop.id,
+            name: $('prodName').value.trim(),
+            price: Number($('prodPrice').value),
+            category: getSelectedCategory(),
+            badge: $('prodBadge').value.trim(),
+            imagePath: imagePath || undefined,
+            enabled: true,
+          }),
+        });
+        $('prodMsg').textContent = editingId ? 'อัปเดตเมนูเรียบร้อย' : 'บันทึกเมนูเรียบร้อย';
+        resetProductForm();
+        await loadProducts();
+      } catch (err) { $('prodMsg').textContent = err.message; }
+    };
+  </script>
+</body>
+</html>

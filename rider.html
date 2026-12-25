@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta name="referrer" content="no-referrer">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DOO YONG Rider — จัดส่งออเดอร์</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="v7-config.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root { --brand-primary: #0f172a; --brand-accent: #2563eb; --brand-success: #059669; }
+    body { font-family: "Noto Sans Thai", sans-serif; }
+    .shop-logo-map-marker { background: transparent; border: 0; }
+    .shop-logo-map-marker__ring { display:flex; width:42px; height:42px; box-sizing:border-box; overflow:hidden; align-items:center; justify-content:center; border:3px solid #fff; border-radius:50%; background:#fff; box-shadow:0 2px 9px rgba(0,0,0,.35); }
+    .shop-logo-map-marker__ring img { display:block; width:100%; height:100%; object-fit:cover; border-radius:50%; }
+  </style>
+  <link rel="icon" type="image/png" href="LOGO.png">
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased">
+  <header class="sticky top-0 z-30 text-white" style="background:var(--brand-primary)">
+    <div class="max-w-3xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-10 h-10 rounded-full bg-white overflow-hidden shrink-0">
+          <img id="riderLogoImg" src="LOGO.png" alt="Logo" class="w-full h-full object-cover" onerror="this.onerror=null;this.src='LOGO.png';">
+        </div>
+        <div class="min-w-0">
+          <h1 id="riderShopTitle" class="font-bold text-sm sm:text-base truncate">DOO YONG Rider</h1>
+          <p id="riderShopMeta" class="text-[11px] text-slate-300 truncate">กำลังโหลด...</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <select id="shopSwitcher" class="hidden px-2 py-2 rounded-lg text-slate-900 text-xs bg-white max-w-[160px]"></select>
+        <button id="refreshBtn" type="button" class="px-3 py-2 rounded-xl text-white text-xs font-bold" style="background:var(--brand-success)">รีเฟรช</button>
+        <button id="logoutBtn" type="button" class="hidden px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">ออก</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="shopExpiredBanner" class="hidden max-w-3xl mx-auto px-4 pt-4">
+    <div class="rounded-2xl bg-rose-100 border border-rose-200 text-rose-800 px-4 py-3 text-sm font-bold">
+      ร้านหมดอายุหรือถูกระงับการใช้งานชั่วคราว • ไม่สามารถอัปโหลดหลักฐานการส่งใหม่ได้
+    </div>
+  </div>
+
+  <!-- Login -->
+  <div id="riderLogin" class="max-w-sm mx-auto mt-14 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+    <h2 class="text-lg font-bold text-slate-900">เข้าสู่ระบบไรเดอร์</h2>
+    <input id="riderEmail" type="email" placeholder="อีเมลไรเดอร์" class="w-full px-3.5 py-2.5 rounded-xl border text-sm" />
+    <input id="riderPassword" type="password" placeholder="รหัสผ่าน" class="w-full px-3.5 py-2.5 rounded-xl border text-sm" />
+    <button id="riderLoginBtn" type="button" class="w-full py-2.5 rounded-xl text-white font-bold text-sm" style="background:var(--brand-primary)">เข้าสู่ระบบ</button>
+    <p id="riderLoginError" class="text-xs text-rose-600 hidden"></p>
+  </div>
+
+  <main id="riderMain" class="hidden max-w-3xl mx-auto px-4 py-6 space-y-5">
+    <div class="bg-white rounded-2xl px-4 py-2.5 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <span id="riderAccountBadge" class="font-mono text-slate-600">-</span>
+      <span id="riderRoleBadge" class="px-2.5 py-0.5 rounded-full font-bold bg-sky-100 text-sky-800">-</span>
+    </div>
+
+    <div class="bg-white rounded-2xl p-3 border border-slate-200">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-bold text-slate-700">แผนที่จุดรับสินค้าของร้าน</span>
+        <span id="riderCoordsText" class="text-[11px] text-slate-500"></span>
+      </div>
+      <div id="riderMap" class="w-full h-52 rounded-xl overflow-hidden bg-slate-100"></div>
+    </div>
+
+    <div id="riderOrdersList" class="space-y-3"></div>
+  </main>
+
+  <script>
+    const CFG = window.DOOYONG_V7 || window.DOYO_V7_CONFIG || {};
+    const FUNCTION_BASE = (CFG.functionBase || CFG.edgeFunctionUrl || 'https://tfdzoispqmbtsxksjpjk.supabase.co/functions/v1/shop-api').replace(/\/+$/, '');
+    const SHOP_STORAGE_KEY = 'dooyong_shop_rider';
+    const qs = new URLSearchParams(location.search);
+    let activeShopSlug = (qs.get('shop') || localStorage.getItem(SHOP_STORAGE_KEY) || CFG.shopSlug || 'doo-yong').trim().toLowerCase();
+
+    const sb = window.supabase.createClient(
+      CFG.supabaseUrl || 'https://tfdzoispqmbtsxksjpjk.supabase.co',
+      CFG.supabaseAnonKey || ''
+    );
+
+    let accessToken = '';
+    let currentUserEmail = '';
+    let shopExpired = false;
+    let shopCoords = {
+      lat: Number(CFG.shopLat || 8.371476),
+      lng: Number(CFG.shopLng || 98.298319),
+      logoUrl: 'LOGO.png',
+      name: 'DOO YONG',
+    };
+    let map = null;
+    let shopMarker = null;
+
+    function esc(v) {
+      return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function setActiveShopSlug(slug) {
+      const clean = String(slug || '').trim().toLowerCase();
+      if (!clean) return;
+      activeShopSlug = clean;
+      localStorage.setItem(SHOP_STORAGE_KEY, activeShopSlug);
+      const url = new URL(location.href);
+      url.searchParams.set('shop', activeShopSlug);
+      history.replaceState(null, '', url.toString());
+    }
+
+    function buildShopIcon(logoUrl, title) {
+      const src = logoUrl || 'LOGO.png';
+      return L.divIcon({
+        className: 'shop-logo-map-marker',
+        html: `<span class="shop-logo-map-marker__ring"><img src="${esc(src)}" alt="${esc(title || 'Shop')}" onerror="this.onerror=null;this.src='LOGO.png';"></span>`,
+        iconSize: [44, 44], iconAnchor: [22, 22], popupAnchor: [0, -22]
+      });
+    }
+
+    function initMap() {
+      if (map || typeof L === 'undefined') return;
+      map = L.map('riderMap', { center: [shopCoords.lat, shopCoords.lng], zoom: 13 });
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+      shopMarker = L.marker([shopCoords.lat, shopCoords.lng], {
+        icon: buildShopIcon(shopCoords.logoUrl, shopCoords.name),
+        title: shopCoords.name,
+      }).addTo(map).bindTooltip(shopCoords.name);
+    }
+
+    function applyShopTheme(shop) {
+      const st = shop?.settings || {};
+      const r = document.documentElement.style;
+      if (st.primaryColor) r.setProperty('--brand-primary', st.primaryColor);
+      if (st.accentColor)  r.setProperty('--brand-accent', st.accentColor);
+      if (st.successColor) r.setProperty('--brand-success', st.successColor);
+      if (st.logoUrl) {
+        shopCoords.logoUrl = st.logoUrl;
+        document.getElementById('riderLogoImg').src = st.logoUrl;
+      }
+      if (shop?.name) {
+        shopCoords.name = shop.name;
+        document.getElementById('riderShopTitle').textContent = `${shop.name} — Rider`;
+        document.title = `${shop.name} Rider`;
+      }
+      const lat = Number(st.lat ?? shop?.lat);
+      const lng = Number(st.lng ?? shop?.lng);
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        shopCoords.lat = lat;
+        shopCoords.lng = lng;
+      }
+      document.getElementById('riderCoordsText').textContent = `${shopCoords.lat.toFixed(5)}, ${shopCoords.lng.toFixed(5)}`;
+      if (map && shopMarker) {
+        shopMarker.setLatLng([shopCoords.lat, shopCoords.lng]);
+        shopMarker.setIcon(buildShopIcon(shopCoords.logoUrl, shopCoords.name)).bindTooltip(shopCoords.name);
+        map.setView([shopCoords.lat, shopCoords.lng], 13);
+      }
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(`${FUNCTION_BASE}/${path}`, {
+        ...opts,
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${accessToken}`,
+          'x-shop-slug': activeShopSlug,
+          ...(opts.headers || {}),
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    async function resolveMemberShop() {
+      try {
+        const res = await api('auth/my-shops');
+        const allowed = (res.shops || []).filter(s => res.isPlatformAdmin || s.role === 'rider' || s.role === 'shop_admin');
+        const sel = document.getElementById('shopSwitcher');
+        if (!allowed.length) {
+          document.getElementById('riderAccountBadge').textContent = `บัญชี: ${currentUserEmail || '-'}`;
+          document.getElementById('riderRoleBadge').textContent = 'ไม่มีสิทธิ์';
+          document.getElementById('riderShopMeta').textContent = 'บัญชีนี้ไม่ได้ถูกผูกกับร้านไรเดอร์';
+          document.getElementById('riderOrdersList').innerHTML = '<div class="bg-white rounded-2xl p-6 text-center text-sm text-rose-600">บัญชีนี้ไม่มีสิทธิ์จัดส่งในร้านใด</div>';
+          return false;
+        }
+        const matched = allowed.find(s => s.slug === activeShopSlug) || allowed[0];
+        setActiveShopSlug(matched.slug);
+        document.getElementById('riderAccountBadge').textContent = `บัญชี: ${currentUserEmail || '-'}`;
+        document.getElementById('riderRoleBadge').textContent = `สิทธิ์: ${matched.role}`;
+        if (allowed.length > 1) {
+          sel.innerHTML = allowed.map(s => `<option value="${esc(s.slug)}">${esc(s.name)} (${esc(s.role)})</option>`).join('');
+          sel.value = matched.slug;
+          sel.classList.remove('hidden');
+          sel.onchange = async () => {
+            setActiveShopSlug(sel.value);
+            const picked = allowed.find(s => s.slug === sel.value);
+            document.getElementById('riderRoleBadge').textContent = `สิทธิ์: ${picked?.role || 'rider'}`;
+            await loadOrders();
+          };
+        } else {
+          sel.classList.add('hidden');
+        }
+        return true;
+      } catch (_) {
+        return true;
+      }
+    }
+
+    async function loadOrders() {
+      if (!accessToken) return;
+      try {
+        const data = await api('rider/orders');
+        if (data.shop) {
+          shopExpired = !!data.expired;
+          document.getElementById('shopExpiredBanner').classList.toggle('hidden', !shopExpired);
+          applyShopTheme(data.shop);
+        }
+        const orders = data.orders || [];
+        document.getElementById('riderShopMeta').textContent = `ร้าน: ${activeShopSlug} • งานจัดส่ง ${orders.length} รายการ`;
+
+        document.getElementById('riderOrdersList').innerHTML = orders.map(o => {
+          const items = Array.isArray(o.order_items) ? o.order_items.map(i => `${i.product_name} x${i.qty}${i.note ? ` (${i.note})` : ''}`).join(', ') : '';
+          return `
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-xs font-bold text-slate-900">${esc(o.order_code || o.id)}</span>
+                <span class="text-xs px-2.5 py-0.5 rounded-full font-bold ${o.status === 'ส่งสำเร็จแล้ว' ? 'bg-emerald-100 text-emerald-700' : 'bg-sky-100 text-sky-700'}">${esc(o.status)}</span>
+              </div>
+              <div class="text-xs text-slate-600 space-y-1">
+                <p><b>ลูกค้า:</b> ${esc(o.customer_name)} • <a href="tel:${esc(o.customer_phone)}" class="text-blue-600 underline">${esc(o.customer_phone)}</a></p>
+                <p><b>ระยะทาง:</b> ${o.distance_km || 0} กม. • <b>ที่อยู่:</b> ${esc(o.address_note || '-')}</p>
+                <p><b>รายการ:</b> ${esc(items)}</p>
+              </div>
+              ${o.status === 'กำลังส่ง' ? `
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                  <input id="file-${esc(o.id)}" type="file" accept="image/*" capture="environment" ${shopExpired ? 'disabled' : ''} class="text-xs flex-1" />
+                  <button type="button" ${shopExpired ? 'disabled' : ''} onclick="uploadProof('${esc(o.id)}')" class="px-4 py-2 rounded-xl bg-emerald-600 disabled:opacity-40 text-white text-xs font-bold">อัปโหลดหลักฐานส่งของ</button>
+                </div>` : `<p class="text-xs text-emerald-700 font-semibold">${o.proof_path ? '✓ อัปโหลดหลักฐานเรียบร้อยแล้ว' : 'สำเร็จแล้ว'}</p>`}
+            </div>`;
+        }).join('') || '<div class="bg-white rounded-2xl p-6 text-center text-sm text-slate-400">ยังไม่มีงานจัดส่งในร้านนี้</div>';
+      } catch (e) {
+        document.getElementById('riderShopMeta').textContent = e.message;
+      }
+    }
+
+    async function uploadProof(orderId) {
+      if (shopExpired) return alert('ร้านหมดอายุหรือถูกระงับการใช้งานชั่วคราว');
+      const inp = document.getElementById(`file-${orderId}`);
+      const file = inp?.files?.[0];
+      if (!file) return alert('กรุณาเลือกรูปหลักฐานก่อนครับ');
+      try {
+        const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+        const up = await api('rider/proof-upload-url', { method: 'POST', body: JSON.stringify({ orderId, extension: ext }) });
+        const putRes = await fetch(up.signedUrl, { method: 'PUT', headers: { 'Content-Type': file.type || 'image/jpeg' }, body: file });
+        if (!putRes.ok) throw new Error('อัปโหลดไฟล์ไม่สำเร็จ');
+        await api('rider/complete-delivery', { method: 'POST', body: JSON.stringify({ orderId, proofPath: up.path }) });
+        alert('อัปโหลดหลักฐานเรียบร้อยแล้ว รอแอดมินกดปิดงานครับ');
+        await loadOrders();
+      } catch (e) {
+        alert(e.message);
+      }
+    }
+
+    async function startRider() {
+      document.getElementById('riderLogin').classList.add('hidden');
+      document.getElementById('riderMain').classList.remove('hidden');
+      document.getElementById('logoutBtn').classList.remove('hidden');
+      initMap();
+      const ok = await resolveMemberShop();
+      if (!ok) return;
+      setActiveShopSlug(activeShopSlug);
+      await loadOrders();
+    }
+
+    document.getElementById('riderLoginBtn').onclick = async () => {
+      const errEl = document.getElementById('riderLoginError');
+      errEl.classList.add('hidden');
+      const email = document.getElementById('riderEmail').value.trim();
+      const password = document.getElementById('riderPassword').value;
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error || !data.session) {
+        errEl.textContent = error?.message || 'เข้าสู่ระบบไม่สำเร็จ';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      accessToken = data.session.access_token;
+      currentUserEmail = data.session.user?.email || email;
+      await startRider();
+    };
+
+    document.getElementById('logoutBtn').onclick = async () => {
+      await sb.auth.signOut();
+      accessToken = '';
+      currentUserEmail = '';
+      location.reload();
+    };
+
+    document.getElementById('refreshBtn').onclick = loadOrders;
+
+    (async () => {
+      const { data } = await sb.auth.getSession();
+      if (data.session?.access_token) {
+        accessToken = data.session.access_token;
+        currentUserEmail = data.session.user?.email || '';
+        await startRider();
+      }
+      setInterval(() => { if (accessToken) loadOrders(); }, 12000);
+    })();
+  </script>
+</body>
+</html>

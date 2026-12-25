@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta name="referrer" content="no-referrer">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DOO YONG Coffee — สั่งเครื่องดื่ม & ติดตามสถานะ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <script src="v7-config.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['"Noto Sans Thai"', '"Inter"', 'sans-serif'] },
+          colors: {
+            espresso: { 50: '#eff6ff', 100: '#dbeafe', 200: '#bfdbfe', 300: '#93c5fd', 600: '#2563eb', 700: '#1d4ed8', 800: '#1e40af', 900: '#0f172a' },
+            matcha: { 50: '#eff6ff', 100: '#dbeafe', 600: '#2563eb', 700: '#1d4ed8' }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --brand-primary: #0f172a;
+      --brand-accent: #2563eb;
+      --brand-success: #059669;
+      --brand-danger: #e11d48;
+    }
+    body { font-family: "Noto Sans Thai", "Inter", sans-serif; }
+    .leaflet-container { font-family: "Noto Sans Thai", "Inter", sans-serif; z-index: 1; }
+    .shop-logo-map-marker { background: transparent; border: 0; }
+    .shop-logo-map-marker__ring { display:flex; width:42px; height:42px; box-sizing:border-box; overflow:hidden; align-items:center; justify-content:center; border:3px solid #fff; border-radius:50%; background:#fff; box-shadow:0 2px 9px rgba(0,0,0,.35); }
+    .shop-logo-map-marker__ring img { display:block; width:100%; height:100%; object-fit:cover; border-radius:50%; }
+  </style>
+  <link rel="icon" type="image/png" href="LOGO.png">
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased selection:bg-espresso-200 selection:text-espresso-900">
+  <div id="toastBanner" class="fixed top-4 right-4 z-50 hidden max-w-sm w-[calc(100%-2rem)] sm:w-auto">
+    <div class="flex items-start gap-3 text-white px-4 py-3 rounded-2xl shadow-lg border border-stone-700/80 text-sm" style="background:var(--brand-primary)">
+      <span id="toastMessage" class="flex-1 leading-relaxed"></span>
+      <button id="toastCloseBtn" type="button" class="text-stone-300 hover:text-white font-semibold px-1">✕</button>
+    </div>
+  </div>
+
+  <!-- Modal QR Pay + อัปโหลดสลิป -->
+  <div id="qrPayModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+    <div id="qrPayBackdrop" class="fixed inset-0 bg-stone-950/60 backdrop-blur-[2px]"></div>
+    <div class="relative z-10 w-full max-w-md bg-white rounded-3xl shadow-2xl border border-stone-200 overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="px-5 py-4 text-white flex items-center justify-between shrink-0" style="background:var(--brand-primary)">
+        <div>
+          <p id="qrOrderIdLabel" class="text-[11px] text-amber-200 font-mono">ORD-...</p>
+          <h2 class="text-base font-bold">สแกน QR Pay & แนบสลิป</h2>
+        </div>
+        <button id="qrModalCloseBtn" type="button" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white text-sm font-bold">✕</button>
+      </div>
+
+      <div class="p-5 space-y-4 overflow-y-auto">
+        <div class="rounded-2xl bg-stone-50 border border-stone-200 p-3 flex flex-col items-center justify-center">
+          <img id="qrPayImage" src="" alt="QR Pay" class="w-56 h-56 object-contain rounded-xl bg-white" />
+          <p id="qrPayError" class="hidden text-xs text-rose-600 font-medium mt-2">โหลดรูป QR Pay ไม่สำเร็จ</p>
+        </div>
+
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-center justify-between text-sm">
+          <span class="text-stone-700 font-medium">ยอดที่ต้องชำระ</span>
+          <span id="qrPayAmount" class="text-lg font-bold text-stone-900">0 บาท</span>
+        </div>
+
+        <div class="space-y-2">
+          <label class="block text-xs font-bold text-stone-700">อัปโหลดสลิปโอนเงิน *</label>
+          <input id="slipFileInput" type="file" accept="image/*" class="block w-full text-xs text-stone-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:font-semibold file:text-white" />
+          <img id="slipPreviewImg" src="" alt="ตัวอย่างสลิป" class="hidden w-full max-h-48 object-contain rounded-xl border border-stone-200 bg-stone-50 p-2" />
+        </div>
+
+        <button id="uploadSlipBtn" type="button" class="w-full py-3 px-4 rounded-xl disabled:opacity-60 text-white font-bold text-sm transition" style="background:var(--brand-success)">
+          ส่งสลิปและรอร้านตรวจสอบ
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-12 h-12 rounded-full bg-white border-2 border-stone-200 flex items-center justify-center overflow-hidden shrink-0">
+          <img id="shopLogoImg" src="LOGO.png" alt="Logo" class="w-full h-full object-cover rounded-full" onerror="this.onerror=null;this.src='LOGO.png';">
+        </div>
+        <div class="min-w-0">
+          <h1 id="shopTitle" class="text-base sm:text-lg font-bold text-stone-900 truncate">DOO YONG Coffee</h1>
+          <p class="text-xs text-stone-500 truncate">ส่งฟรี 0–5 กม. • เกิน 5 กม. กม.ละ 2 บาท</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="openHistoryTop" type="button" class="px-2.5 py-2 rounded-xl bg-stone-100 text-stone-700 text-xs font-bold">ประวัติ</button>
+        <div id="liffProfileBadge" class="hidden items-center gap-2 bg-stone-100 border border-stone-200/80 rounded-full pl-1.5 pr-3 py-1 max-w-[160px] sm:max-w-[220px]">
+          <img id="liffAvatar" src="" alt="โปรไฟล์ LINE" class="w-7 h-7 rounded-full object-cover hidden" />
+          <span id="liffAvatarFallback" class="w-7 h-7 rounded-full text-white text-xs font-bold flex items-center justify-center" style="background:var(--brand-primary)">L</span>
+          <span id="liffDisplayName" class="text-xs font-semibold text-stone-800 truncate">กำลังเชื่อมต่อ...</span>
+        </div>
+        <button id="openCartBtn" type="button" class="lg:hidden inline-flex items-center gap-2 text-white text-sm font-semibold px-3.5 py-2 rounded-xl" style="background:var(--brand-primary)">
+          <span>ตะกร้า</span>
+          <span id="mobileHeaderBadge" class="min-w-5 h-5 px-1.5 text-xs font-bold rounded-full text-white flex items-center justify-center" style="background:var(--brand-accent)">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- แถบสถานะออเดอร์ล่าสุดของลูกค้า -->
+  <div id="orderStatusBar" class="text-white border-b border-black/10" style="background:var(--brand-primary)">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span id="statusDot" class="w-2.5 h-2.5 rounded-full shrink-0" style="background:var(--brand-accent)"></span>
+        <span id="statusBarText" class="truncate font-medium">ยังไม่มีออเดอร์ที่กำลังติดตาม</span>
+        <span id="statusErrorText" class="hidden text-rose-300 font-semibold truncate"></span>
+      </div>
+      <div id="statusSteps" class="w-full flex flex-wrap gap-1.5 text-[10px] sm:text-xs" aria-live="polite">
+        <span class="rounded-full px-2 py-1 bg-white/10">1 รับออเดอร์</span>
+        <span class="rounded-full px-2 py-1 bg-white/10">2 ตรวจชำระ</span>
+        <span class="rounded-full px-2 py-1 bg-white/10">3 จัดส่ง</span>
+        <span class="rounded-full px-2 py-1 bg-white/10">4 สำเร็จ</span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="soundToggleBtn" type="button" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold">🔔 เสียง: เปิด</button>
+        <button id="refreshStatusBtn" type="button" class="px-2.5 py-1 rounded-lg text-white text-xs font-bold" style="background:var(--brand-accent)">รีเฟรช</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="storeClosedBanner" class="hidden mx-auto max-w-7xl px-4 pt-4">
+    <div id="storeClosedText" class="rounded-2xl bg-rose-100 border border-rose-200 text-rose-800 p-4 font-bold text-sm text-center">ขณะนี้ร้านปิดรับออเดอร์ • เปิด 06:30–16:00 น.</div>
+  </div>
+
+  <!-- Main -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <section class="lg:col-span-7 xl:col-span-8 space-y-5">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-stone-200/80 space-y-3.5">
+          <div class="relative">
+            <input id="searchInput" type="search" placeholder="ค้นหาชื่อเมนู เช่น Americano, คั่วอ่อน, Matcha..." class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-stone-50 border border-stone-200 focus:bg-white outline-none text-sm" />
+            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 text-sm">🔍</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2" id="categoryTabs">
+            <button type="button" data-category="ทั้งหมด" class="category-tab px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold text-white" style="background:var(--brand-primary)">ทั้งหมด</button>
+            <button type="button" data-category="กาแฟ" class="category-tab px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold bg-stone-100 text-stone-700">กาแฟ</button>
+            <button type="button" data-category="ชาและอื่นๆ" class="category-tab px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold bg-stone-100 text-stone-700">ชาและอื่นๆ</button>
+          </div>
+        </div>
+
+        <div id="menuContainer" class="space-y-6"></div>
+
+        <!-- ประวัติออเดอร์ของฉัน -->
+        <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-stone-200/80 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-bold text-stone-900">ประวัติการสั่งซื้อ</h2>
+            <button id="toggleHistoryBtn" type="button" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-50 text-slate-800 border border-slate-200">ดูประวัติการสั่งซื้อ</button>
+            <span id="myOrdersCount" class="text-xs text-stone-500">0 รายการ</span>
+          </div>
+          <div id="myOrdersList" class="hidden space-y-2.5 text-sm text-stone-600">
+            <p class="text-xs text-stone-400">เปิดผ่าน LINE เพื่อดูประวัติออเดอร์ของคุณ</p>
+          </div>
+        </div>
+      </section>
+
+      <aside class="hidden lg:block lg:col-span-5 xl:col-span-4 lg:sticky lg:top-20">
+        <div id="cartPanelDesktop" class="bg-white rounded-2xl p-5 shadow-sm border border-stone-200/90 space-y-5"></div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- Mobile Bottom Bar & Drawer -->
+  <div id="mobileBottomBar" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-stone-200 px-4 py-3 shadow-lg">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-3">
+      <div>
+        <p class="text-xs text-stone-500">ยอดรวมสุทธิ (<span id="mobileBarQty">0</span> แก้ว)</p>
+        <p id="mobileBarTotal" class="text-base font-bold text-stone-900">0 บาท</p>
+      </div>
+      <button id="mobileBarOpenBtn" type="button" class="text-white text-sm font-semibold px-5 py-2.5 rounded-xl" style="background:var(--brand-primary)">ดูตะกร้าและสั่งซื้อ</button>
+    </div>
+  </div>
+
+  <div id="mobileCartDrawer" class="lg:hidden fixed inset-0 z-40 hidden">
+    <div id="mobileCartBackdrop" class="fixed inset-0 bg-stone-950/50"></div>
+    <div class="fixed inset-x-0 bottom-0 max-h-[90vh] bg-white rounded-t-3xl shadow-2xl flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-stone-200 flex items-center justify-between">
+        <span class="font-bold text-stone-900">ตะกร้าของคุณ</span>
+        <button id="closeCartBtn" type="button" class="text-sm font-semibold text-stone-600 px-2.5 py-1 rounded-lg bg-stone-100">ปิด ✕</button>
+      </div>
+      <div id="cartPanelMobile" class="p-5 overflow-y-auto space-y-5"></div>
+    </div>
+  </div>
+
+  <template id="cartPanelTemplate">
+    <div class="space-y-5">
+      <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+        <div>
+          <h2 class="text-base font-bold text-stone-900">รายการในตะกร้า</h2>
+          <p class="text-xs text-stone-500"><span data-slot="cart-count">0</span> รายการ</p>
+        </div>
+        <button type="button" data-action="clear-cart" class="text-xs font-semibold hover:bg-rose-50 px-2.5 py-1.5 rounded-lg" style="color:var(--brand-danger)">ล้างตะกร้า</button>
+      </div>
+
+      <div data-slot="cart-items" class="space-y-3 max-h-96 overflow-y-auto pr-0.5"></div>
+
+      <div class="space-y-2.5 pt-1 border-t border-stone-100">
+        <label class="block text-xs font-bold text-stone-700 uppercase">วิธีรับสินค้า</label>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-delivery-mode="pickup" class="delivery-mode-btn py-2.5 px-3 rounded-xl text-sm font-semibold border">รับหน้าร้าน</button>
+          <button type="button" data-delivery-mode="delivery" class="delivery-mode-btn py-2.5 px-3 rounded-xl text-sm font-semibold border">จัดส่งถึงที่</button>
+        </div>
+
+        <div data-slot="delivery-box" class="hidden space-y-3 p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold text-stone-800">ระบุจุดรับสินค้า & ระยะทาง</span>
+            <button type="button" data-action="use-gps" class="text-xs font-semibold px-3 py-1.5 rounded-lg text-white" style="background:var(--brand-primary)">📍 GPS</button>
+          </div>
+          <div class="flex items-center justify-between text-[11px] text-stone-600">
+            <span>แตะแผนที่หรือลากหมุดเพื่อเลือกจุดส่ง</span>
+            <button type="button" data-action="center-map" class="font-semibold hover:underline" style="color:var(--brand-accent)">กลับไปที่ร้าน/หมุด</button>
+          </div>
+          <div data-slot="map-canvas" class="w-full h-48 rounded-xl overflow-hidden border border-amber-300/80 bg-stone-100"></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input type="text" data-field="customerName" placeholder="ชื่อลูกค้า *" class="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-sm" />
+            <input type="tel" data-field="customerPhone" placeholder="เบอร์โทร *" class="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-sm" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input type="number" step="0.01" min="0" data-field="distanceKm" placeholder="ระยะทางขับรถ (กม.)" readonly class="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-sm" />
+            <input type="text" data-field="addressNote" placeholder="ที่อยู่ / จุดสังเกต" class="sm:col-span-2 w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-sm" />
+          </div>
+          <div data-slot="distance-status" class="text-xs text-stone-700 font-medium"></div>
+        </div>
+
+        <div data-slot="pickup-box" class="space-y-2.5 p-3.5 rounded-xl bg-stone-50 border border-stone-200/80">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input type="text" data-field="customerName" placeholder="ชื่อลูกค้า *" class="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-sm" />
+            <input type="tel" data-field="customerPhone" placeholder="เบอร์โทร *" class="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-sm" />
+          </div>
+        </div>
+      </div>
+
+      <div class="space-y-2 pt-3 border-t border-stone-200/80 text-sm">
+        <div class="flex justify-between text-stone-600"><span>ค่าเครื่องดื่ม</span><span data-slot="subtotal" class="font-semibold">0 บาท</span></div>
+        <div class="flex justify-between text-stone-600"><span>ค่าจัดส่ง</span><span data-slot="delivery-fee" class="font-semibold">0 บาท</span></div>
+        <div class="flex justify-between text-base font-bold text-stone-900 pt-2 border-t border-dashed"><span>ยอดรวมสุทธิ</span><span data-slot="grand-total" class="text-lg">0 บาท</span></div>
+      </div>
+
+      <div class="space-y-2">
+        <button type="button" data-action="submit-order" class="w-full py-3 px-4 rounded-xl disabled:opacity-60 text-white font-bold text-sm" style="background:var(--brand-success)">ยืนยันออเดอร์ & เปิด QR Pay</button>
+        <button type="button" data-action="copy-summary" class="w-full py-2.5 px-4 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-900 border border-slate-200 font-semibold text-sm">คัดลอกสรุปออเดอร์</button>
+      </div>
+
+      <textarea data-slot="summary-preview" rows="6" readonly class="w-full p-3 rounded-xl bg-stone-50 border border-stone-200 text-xs font-mono"></textarea>
+    </div>
+  </template>
+
+  <script>
+    const CFG = window.DOOYONG_V7 || window.DOYO_V7_CONFIG || {};
+    const LIGHT_ROAST_NOTES = ['บลูเบอรี่', 'ลิ้นจี่', 'พีช'];
+    const FALLBACK_MENU = [
+      { id: 'espresso-hot', category: 'กาแฟ', name: 'Espresso Shot ร้อน', price: 40, badge: 'ร้อน', enabled: true },
+      { id: 'americano-light-hot', category: 'กาแฟ', name: 'Americano คั่วอ่อน ร้อน', price: 45, badge: 'คั่วอ่อน • ร้อน', enabled: true, isLightRoast: true },
+      { id: 'americano-light-cold', category: 'กาแฟ', name: 'Americano คั่วอ่อน เย็น', price: 50, badge: 'คั่วอ่อน • เย็น', enabled: true, isLightRoast: true },
+      { id: 'americano-med-hot', category: 'กาแฟ', name: 'Americano คั่วกลาง ร้อน', price: 45, badge: 'คั่วกลาง • ร้อน', enabled: true },
+      { id: 'americano-med-cold', category: 'กาแฟ', name: 'Americano คั่วกลาง เย็น', price: 50, badge: 'คั่วกลาง • เย็น', enabled: true },
+      { id: 'americano-dark-hot', category: 'กาแฟ', name: 'Americano คั่วเข้ม ร้อน', price: 40, badge: 'คั่วเข้ม • ร้อน', enabled: true },
+      { id: 'americano-dark-cold', category: 'กาแฟ', name: 'Americano คั่วเข้ม เย็น', price: 45, badge: 'คั่วเข้ม • เย็น', enabled: true },
+      { id: 'latte-hot', category: 'กาแฟ', name: 'Latte ร้อน', price: 50, badge: 'ร้อน', enabled: true },
+      { id: 'latte-cold', category: 'กาแฟ', name: 'Latte เย็น', price: 55, badge: 'เย็น', enabled: true },
+      { id: 'cappuccino-hot', category: 'กาแฟ', name: 'Cappuccino ร้อน', price: 50, badge: 'ร้อน', enabled: true },
+      { id: 'cappuccino-cold', category: 'กาแฟ', name: 'Cappuccino เย็น', price: 55, badge: 'เย็น', enabled: true },
+      { id: 'es-yen-cold', category: 'กาแฟ', name: 'Es-Yen เย็น', price: 55, badge: 'เย็น', enabled: true },
+      { id: 'mocha-hot', category: 'กาแฟ', name: 'Mocha ร้อน', price: 55, badge: 'ร้อน', enabled: true },
+      { id: 'mocha-cold', category: 'กาแฟ', name: 'Mocha เย็น', price: 60, badge: 'เย็น', enabled: true },
+      { id: 'orange-americano-cold', category: 'กาแฟ', name: 'Orange Americano เย็น', price: 60, badge: 'เย็น • ส้มสด', enabled: true },
+      { id: 'thai-tea-hot', category: 'ชาและอื่นๆ', name: 'Thai Tea ร้อน', price: 30, badge: 'ร้อน', enabled: true },
+      { id: 'thai-tea-cold', category: 'ชาและอื่นๆ', name: 'Thai Tea เย็น', price: 30, badge: 'เย็น', enabled: true },
+      { id: 'pure-matcha-hot', category: 'ชาและอื่นๆ', name: 'Pure Matcha ร้อน', price: 45, badge: 'ร้อน', enabled: true },
+      { id: 'pure-matcha-cold', category: 'ชาและอื่นๆ', name: 'Pure Matcha เย็น', price: 45, badge: 'เย็น', enabled: true },
+      { id: 'matcha-milk-hot', category: 'ชาและอื่นๆ', name: 'Matcha Milk ร้อน', price: 55, badge: 'ร้อน', enabled: true },
+      { id: 'matcha-milk-cold', category: 'ชาและอื่นๆ', name: 'Matcha Milk เย็น', price: 55, badge: 'เย็น', enabled: true },
+      { id: 'cocoa-hot', category: 'ชาและอื่นๆ', name: 'Cocoa ร้อน', price: 35, badge: 'ร้อน', enabled: true },
+      { id: 'cocoa-cold', category: 'ชาและอื่นๆ', name: 'Cocoa เย็น', price: 35, badge: 'เย็น', enabled: true },
+    ];
+
+    const SHOP_STORAGE_KEY = 'dooyong_shop_customer';
+    const qs = new URLSearchParams(location.search);
+    let liffShop = '';
+    const liffState = qs.get('liff.state');
+    if (liffState) {
+      try {
+        const norm = liffState.startsWith('?') ? liffState : `?${liffState.replace(/^\/+/, '')}`;
+        liffShop = new URLSearchParams(norm).get('shop') || '';
+      } catch (_) {}
+    }
+    const SHOP_SLUG = (qs.get('shop') || liffShop || localStorage.getItem(SHOP_STORAGE_KEY) || CFG.shopSlug || 'doo-yong').trim().toLowerCase();
+    localStorage.setItem(SHOP_STORAGE_KEY, SHOP_SLUG);
+
+    const SHOP_CONFIG = {
+      lat: Number(CFG.shopLat || 8.371476),
+      lng: Number(CFG.shopLng || 98.298319),
+      freeDeliveryKm: 5,
+      ratePerExtraKm: 2,
+      liffId: CFG.liffId || '2013248887-n8K8Mhqo',
+      shopSlug: SHOP_SLUG,
+      logoUrl: 'LOGO.png',
+      functionBase: (CFG.functionBase || CFG.edgeFunctionUrl || 'https://tfdzoispqmbtsxksjpjk.supabase.co/functions/v1/shop-api').replace(/\/+$/, ''),
+      qrImageUrl: CFG.qrImageUrl || 'https://raw.githubusercontent.com/sandooyong/dooyong-assets/refs/heads/main/QR%20pay.png',
+    };
+
+    const state = {
+      selectedCategory: 'ทั้งหมด',
+      searchQuery: '',
+      menuItems: FALLBACK_MENU.slice(),
+      cart: [],
+      deliveryMode: 'pickup',
+      distanceKm: '',
+      customerName: '',
+      customerPhone: '',
+      addressNote: '',
+      customerCoords: null,
+      roadRouteGeometry: null,
+      distanceStatusText: 'ระยะทาง 0–5 กม. ส่งฟรี • เกิน 5 กม. คิดเพิ่มกม.ละ 2 บาท',
+      isSubmitting: false,
+      lastOrderId: '',
+      lastOrderTotal: 0,
+      lastSlipFile: null,
+      soundEnabled: true,
+      lastKnownStatuses: {},
+      myOrders: [],
+      storeOpen: true,
+      shopExpired: false,
+      lineProfile: { userId: '', displayName: '', pictureUrl: '', idToken: '', isLoggedIn: false },
+    };
+
+    const mapInstances = new Map();
+
+    function escHtml(v) {
+      return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function buildShopMarkerIcon(logoUrl, title) {
+      const src = logoUrl || 'LOGO.png';
+      return window.L.divIcon({
+        className: 'shop-logo-map-marker',
+        html: `<span class="shop-logo-map-marker__ring"><img src="${escHtml(src)}" alt="${escHtml(title || 'Shop')}" onerror="this.onerror=null;this.src='LOGO.png';"></span>`,
+        iconSize: [44, 44], iconAnchor: [22, 22], popupAnchor: [0, -22]
+      });
+    }
+
+    function refreshShopMapMarkers() {
+      if (typeof window.L === 'undefined') return;
+      const title = document.getElementById('shopTitle').textContent || 'Shop';
+      const icon = buildShopMarkerIcon(SHOP_CONFIG.logoUrl, title);
+      mapInstances.forEach((entry) => {
+        if (entry.shopMarker) entry.shopMarker.setIcon(icon).bindTooltip(title);
+      });
+    }
+
+    function applyShopTheme(shop) {
+      const st = shop?.settings || {};
+      const r = document.documentElement.style;
+      if (st.primaryColor) r.setProperty('--brand-primary', st.primaryColor);
+      if (st.accentColor)  r.setProperty('--brand-accent', st.accentColor);
+      if (st.successColor) r.setProperty('--brand-success', st.successColor);
+      if (st.logoUrl) {
+        SHOP_CONFIG.logoUrl = st.logoUrl;
+        document.getElementById('shopLogoImg').src = st.logoUrl;
+      }
+      if (st.qrImageUrl) SHOP_CONFIG.qrImageUrl = st.qrImageUrl;
+      refreshShopMapMarkers();
+    }
+
+    function applyShopLocation(shop) {
+      const st = shop?.settings || {};
+      const lat = Number(st.lat ?? shop?.lat);
+      const lng = Number(st.lng ?? shop?.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+      const changed = SHOP_CONFIG.lat !== lat || SHOP_CONFIG.lng !== lng;
+      SHOP_CONFIG.lat = lat;
+      SHOP_CONFIG.lng = lng;
+
+      if (!changed || typeof window.L === 'undefined') return;
+
+      const title = document.getElementById('shopTitle').textContent || 'Shop';
+      const icon = buildShopMarkerIcon(SHOP_CONFIG.logoUrl, title);
+
+      mapInstances.forEach((entry) => {
+        if (entry.shopMarker) {
+          entry.shopMarker.setLatLng([lat, lng]).setIcon(icon).bindTooltip(title);
+        }
+        if (!state.customerCoords && entry.map) {
+          entry.map.setView([lat, lng], 13);
+        } else if (state.customerCoords) {
+          setCustomerLocation(state.customerCoords.lat, state.customerCoords.lng, state.customerCoords.source || 'pin', true);
+        }
+      });
+    }
+
+    function renderCategoryTabs() {
+      const dynamicCats = [...new Set(state.menuItems.map(m => m.category || 'ทั่วไป'))];
+      const tabs = ['ทั้งหมด', ...dynamicCats];
+      const wrap = document.getElementById('categoryTabs');
+      wrap.innerHTML = tabs.map(cat => {
+        const active = state.selectedCategory === cat;
+        return `<button type="button" data-category="${escHtml(cat)}" class="category-tab px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold ${active ? 'text-white' : 'bg-stone-100 text-stone-700'}" style="${active ? 'background:var(--brand-primary)' : ''}">${escHtml(cat)}</button>`;
+      }).join('');
+      wrap.querySelectorAll('.category-tab').forEach(tab => {
+        tab.onclick = () => {
+          state.selectedCategory = tab.dataset.category;
+          renderCategoryTabs();
+          renderMenu();
+        };
+      });
+    }
+
+    async function api(path, opts = {}) {
+      const headers = {
+        'Content-Type': 'application/json',
+        'x-shop-slug': SHOP_CONFIG.shopSlug,
+        ...(state.lineProfile.idToken ? { 'x-line-id-token': state.lineProfile.idToken } : {}),
+        ...(opts.headers || {}),
+      };
+      const res = await fetch(`${SHOP_CONFIG.functionBase}/${path}`, { ...opts, headers });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      document.getElementById('toastMessage').textContent = msg;
+      banner.classList.remove('hidden');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => banner.classList.add('hidden'), 3500);
+    }
+
+    function playChime() {
+      if (!state.soundEnabled) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.frequency.setValueAtTime(1174.66, ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + 0.46);
+      } catch (_) {}
+    }
+
+    async function setCustomerLocation(lat, lng, source = 'pin', shouldSyncMaps = true) {
+      const parsedLat = parseFloat(lat), parsedLng = parseFloat(lng);
+      if (!Number.isFinite(parsedLat) || !Number.isFinite(parsedLng)) return;
+      state.customerCoords = { lat: parsedLat, lng: parsedLng, source };
+      state.roadRouteGeometry = null;
+      state.distanceKm = '';
+      state.distanceStatusText = 'กำลังคำนวณระยะทางตามถนนที่รถขับได้...';
+      renderAll();
+      if (shouldSyncMaps) syncAllMaps(true);
+      try {
+        const url = `https://router.project-osrm.org/route/v1/driving/${SHOP_CONFIG.lng},${SHOP_CONFIG.lat};${parsedLng},${parsedLat}?overview=full&geometries=geojson&steps=false`;
+        const response = await fetch(url);
+        const data = await response.json();
+        if (data.code !== 'Ok' || !data.routes?.[0]) throw new Error('ไม่พบเส้นทางรถยนต์');
+        const km = Math.round((data.routes[0].distance / 1000) * 100) / 100;
+        state.distanceKm = String(km);
+        state.roadRouteGeometry = data.routes[0].geometry;
+        state.distanceStatusText = km > 20
+          ? `ระยะทางขับรถ ${km.toFixed(2)} กม. • เกินระยะส่ง 20 กม. ร้านไม่สามารถจัดส่งได้`
+          : `ระยะทางตามถนน ${km.toFixed(2)} กม. • ${km > SHOP_CONFIG.freeDeliveryKm ? `ค่าส่ง ${Math.ceil(km - SHOP_CONFIG.freeDeliveryKm) * SHOP_CONFIG.ratePerExtraKm} บาท` : 'ส่งฟรี'}`;
+      } catch (_) {
+        state.distanceKm = '';
+        state.roadRouteGeometry = null;
+        state.distanceStatusText = 'คำนวณระยะทางถนนไม่สำเร็จ กรุณาลองปักหมุดใหม่';
+      }
+      renderAll();
+      if (shouldSyncMaps) syncAllMaps(true);
+    }
+
+    function syncMapElement(mapEl, fitToBoth = false) {
+      if (!mapEl || typeof window.L === 'undefined') return;
+      let entry = mapInstances.get(mapEl);
+      if (!entry) {
+        const map = window.L.map(mapEl, { center: [SHOP_CONFIG.lat, SHOP_CONFIG.lng], zoom: 13 });
+        window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+        const title = document.getElementById('shopTitle').textContent || 'Shop';
+        const shopMarker = window.L.marker([SHOP_CONFIG.lat, SHOP_CONFIG.lng], {
+          icon: buildShopMarkerIcon(SHOP_CONFIG.logoUrl, title),
+          title,
+        }).addTo(map).bindTooltip(title);
+        const customerMarker = window.L.marker([SHOP_CONFIG.lat, SHOP_CONFIG.lng], { draggable: true });
+        customerMarker.on('dragend', () => { const p = customerMarker.getLatLng(); setCustomerLocation(p.lat, p.lng, 'pin', true); });
+        map.on('click', (e) => setCustomerLocation(e.latlng.lat, e.latlng.lng, 'pin', true));
+        const routeLine = window.L.polyline([], { color: '#3c7a47', weight: 3, dashArray: '6, 6' }).addTo(map);
+        entry = { map, shopMarker, customerMarker, routeLine, added: false };
+        mapInstances.set(mapEl, entry);
+      }
+      setTimeout(() => entry.map.invalidateSize(), 80);
+      if (state.customerCoords) {
+        const latLng = [state.customerCoords.lat, state.customerCoords.lng];
+        entry.customerMarker.setLatLng(latLng);
+        if (!entry.added) { entry.customerMarker.addTo(entry.map); entry.added = true; }
+        entry.routeLine.setLatLngs(state.roadRouteGeometry ? state.roadRouteGeometry.coordinates.map(c => [c[1], c[0]]) : [[SHOP_CONFIG.lat, SHOP_CONFIG.lng], latLng]);
+        if (fitToBoth) entry.map.fitBounds(window.L.latLngBounds([[SHOP_CONFIG.lat, SHOP_CONFIG.lng], latLng]), { padding: [24, 24], maxZoom: 15 });
+      } else {
+        if (entry.added) { entry.map.removeLayer(entry.customerMarker); entry.added = false; }
+        entry.routeLine.setLatLngs([]);
+        entry.map.setView([SHOP_CONFIG.lat, SHOP_CONFIG.lng], 13);
+      }
+    }
+
+    function syncAllMaps(fitToBoth = false) {
+      document.querySelectorAll('[data-slot="map-canvas"]').forEach((el) => {
+        const box = el.closest('[data-slot="delivery-box"]');
+        if (box && !box.classList.contains('hidden')) syncMapElement(el, fitToBoth);
+      });
+    }
+
+    function requestCurrentLocation() {
+      if (!navigator.geolocation) return showToast('เบราว์เซอร์นี้ไม่รองรับ GPS ครับ');
+      state.distanceStatusText = 'กำลังดึงตำแหน่งปัจจุบัน (GPS)...';
+      renderAll();
+      navigator.geolocation.getCurrentPosition(
+        (pos) => { setCustomerLocation(pos.coords.latitude, pos.coords.longitude, 'gps', true); showToast('ดึงพิกัด GPS สำเร็จแล้ว'); },
+        () => { state.distanceStatusText = 'ดึง GPS ไม่สำเร็จ — แตะแผนที่ได้เลยครับ'; renderAll(); },
+        { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 }
+      );
+    }
+
+    function formatItemLabel(item) {
+      const beanPart = item.isLightRoast && item.beanTone ? ` (${item.beanTone})` : '';
+      const notePart = item.note && item.note.trim() ? ` "${item.note.trim()}"` : '';
+      return `${item.name}${beanPart} x${item.qty}${notePart} (${item.price * item.qty}บ.)`;
+    }
+
+    function addToCart(id) {
+      if (state.shopExpired || !state.storeOpen) return showToast('ขณะนี้ร้านปิดรับออเดอร์ครับ');
+      const menu = state.menuItems.find(m => m.id === id);
+      if (!menu || !menu.enabled) return;
+      state.cart.push({
+        uid: `${id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: menu.id, name: menu.name, price: Number(menu.price), qty: 1,
+        isLightRoast: /americano-light/i.test(menu.id),
+        beanTone: /americano-light/i.test(menu.id) ? LIGHT_ROAST_NOTES[0] : '',
+        note: '',
+      });
+      renderAll();
+      showToast(`เพิ่ม "${menu.name}" แล้ว`);
+    }
+
+    function calculateTotals() {
+      const subtotal = state.cart.reduce((s, i) => s + i.price * i.qty, 0);
+      let deliveryFee = 0;
+      if (state.deliveryMode === 'delivery') {
+        const km = parseFloat(state.distanceKm);
+        if (!Number.isNaN(km) && km > SHOP_CONFIG.freeDeliveryKm) {
+          deliveryFee = Math.ceil(km - SHOP_CONFIG.freeDeliveryKm) * SHOP_CONFIG.ratePerExtraKm;
+        }
+      }
+      const totalQty = state.cart.reduce((s, i) => s + i.qty, 0);
+      return { subtotal, deliveryFee, grandTotal: subtotal + deliveryFee, totalQty };
+    }
+
+    function buildOrderSummaryText() {
+      const { subtotal, deliveryFee, grandTotal } = calculateTotals();
+      const lines = [
+        `🧾 สรุปออเดอร์ ${document.getElementById('shopTitle').textContent}`,
+        `👤 ชื่อ: ${state.customerName.trim() || '(ยังไม่ระบุ)'}`,
+        `📞 โทร: ${state.customerPhone.trim() || '(ยังไม่ระบุ)'}`,
+        `📦 รับ: ${state.deliveryMode === 'delivery' ? 'จัดส่งถึงที่' : 'รับหน้าร้าน'}`,
+      ];
+      if (state.deliveryMode === 'delivery') {
+        lines.push(`📍 ระยะทาง: ${state.distanceKm || 0} กม.`);
+        if (state.addressNote.trim()) lines.push(`🏠 ที่อยู่: ${state.addressNote.trim()}`);
+      }
+      lines.push('--- รายการ ---');
+      if (!state.cart.length) lines.push('(ว่าง)');
+      state.cart.forEach((item, idx) => lines.push(`${idx + 1}. ${formatItemLabel(item)}`));
+      lines.push(`ค่าเครื่องดื่ม: ${subtotal} บ. | ค่าส่ง: ${deliveryFee} บ. | รวม: ${grandTotal} บ.`);
+      return lines.join('\n');
+    }
+
+    function validateCustomerInfo() {
+      const name = state.customerName.trim();
+      const phone = state.customerPhone.trim().replace(/[\s\-()]/g, '');
+      if (!name) return { valid: false, message: 'กรุณากรอกชื่อลูกค้าครับ' };
+      if (!/^0\d{8,9}$/.test(phone)) return { valid: false, message: 'กรุณากรอกเบอร์โทร 9–10 หลักที่ขึ้นต้นด้วย 0 ครับ' };
+      if (state.deliveryMode === 'delivery' && !state.customerCoords) return { valid: false, message: 'กรุณากด GPS หรือปักหมุดตำแหน่งจัดส่งบนแผนที่ก่อนสั่งครับ' };
+      if (state.deliveryMode === 'delivery' && Number(state.distanceKm) > 20) return { valid: false, message: 'เกินระยะทางจัดส่ง 20 กม. ครับ' };
+      if (state.shopExpired) return { valid: false, message: 'ร้านหมดอายุหรือถูกระงับการใช้งานชั่วคราวครับ' };
+      if (!state.storeOpen) return { valid: false, message: 'ขณะนี้ร้านปิดรับออเดอร์ครับ' };
+      return { valid: true, name, phone };
+    }
+
+    function openQrPayModal({ orderId, grandTotal }) {
+      state.lastOrderId = orderId;
+      state.lastOrderTotal = grandTotal;
+      state.lastSlipFile = null;
+      document.getElementById('qrOrderIdLabel').textContent = orderId || 'ออเดอร์ใหม่';
+      document.getElementById('qrPayAmount').textContent = `${grandTotal} บาท`;
+      document.getElementById('slipFileInput').value = '';
+      document.getElementById('slipPreviewImg').classList.add('hidden');
+      const img = document.getElementById('qrPayImage');
+      const err = document.getElementById('qrPayError');
+      err.classList.add('hidden'); img.classList.remove('hidden');
+      img.onerror = () => { img.classList.add('hidden'); err.classList.remove('hidden'); };
+      img.src = SHOP_CONFIG.qrImageUrl;
+      document.getElementById('qrPayModal').classList.remove('hidden');
+    }
+
+    async function handleSubmitOrder() {
+      if (state.isSubmitting) return;
+      if (!state.cart.length) return showToast('กรุณาเลือกเครื่องดื่มก่อนครับ');
+      if (!state.lineProfile.idToken) return showToast('กรุณาเปิดผ่าน LINE เพื่อยืนยันตัวตนก่อนสั่งซื้อครับ');
+      const check = validateCustomerInfo();
+      if (!check.valid) return showToast(check.message);
+
+      const { deliveryFee, grandTotal } = calculateTotals();
+      state.isSubmitting = true;
+      renderAll();
+      try {
+        const payload = {
+          lineDisplayName: state.lineProfile.displayName || check.name,
+          customerName: check.name,
+          customerPhone: check.phone,
+          deliveryMode: state.deliveryMode,
+          distanceKm: state.deliveryMode === 'delivery' ? parseFloat(state.distanceKm || 0) : 0,
+          addressNote: state.deliveryMode === 'delivery' ? state.addressNote.trim() : '',
+          items: state.cart.map(i => ({
+            productId: i.id,
+            qty: i.qty,
+            note: [i.isLightRoast && i.beanTone ? `โทน:${i.beanTone}` : '', i.note || ''].filter(Boolean).join(' • '),
+          })),
+        };
+        const res = await api('create-order', {
+          method: 'POST',
+          headers: { 'x-idempotency-key': `ord-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` },
+          body: JSON.stringify(payload),
+        });
+        const orderId = res.order?.id || '';
+        const orderCode = res.order?.orderCode || orderId;
+        state.cart = [];
+        document.getElementById('mobileCartDrawer').classList.add('hidden');
+        openQrPayModal({ orderId, grandTotal: res.order?.grandTotal ?? grandTotal });
+        document.getElementById('qrOrderIdLabel').textContent = orderCode;
+        updateStatusBar(orderCode, 'รอชำระเงิน', '');
+        showToast('บันทึกออเดอร์แล้ว กรุณาสแกน QR และแนบสลิป');
+        fetchMyOrders();
+      } catch (err) {
+        showToast('ส่งออเดอร์ไม่สำเร็จ: ' + (err.message || err));
+      } finally {
+        state.isSubmitting = false;
+        renderAll();
+      }
+    }
+
+    async function handleUploadSlip() {
+      if (state.shopExpired) return showToast('ร้านหมดอายุหรือถูกระงับการใช้งานชั่วคราวครับ');
+      const file = state.lastSlipFile;
+      if (!file) return showToast('กรุณาเลือกรูปสลิปก่อนครับ');
+      if (!state.lastOrderId) return showToast('ไม่พบเลขออเดอร์ครับ');
+      const btn = document.getElementById('uploadSlipBtn');
+      btn.disabled = true; btn.textContent = 'กำลังอัปโหลดสลิป...';
+      try {
+        const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+        const up = await api('slip-upload-url', { method: 'POST', body: JSON.stringify({ orderId: state.lastOrderId, extension: ext }) });
+        const putRes = await fetch(up.signedUrl, { method: 'PUT', headers: { 'Content-Type': file.type || 'image/jpeg' }, body: file });
+        if (!putRes.ok) throw new Error('อัปโหลดไฟล์สลิปไม่สำเร็จ');
+        await api('slip-submitted', { method: 'POST', body: JSON.stringify({ orderId: state.lastOrderId, path: up.path }) });
+        showToast('แนบสลิปสำเร็จแล้ว รอร้านตรวจสอบครับ');
+        document.getElementById('qrPayModal').classList.add('hidden');
+        updateStatusBar(document.getElementById('qrOrderIdLabel').textContent, 'รอตรวจสลิป', '');
+        fetchMyOrders();
+      } catch (err) {
+        showToast('ส่งสลิปไม่สำเร็จ: ' + (err.message || err));
+      } finally {
+        btn.disabled = false; btn.textContent = 'ส่งสลิปและรอร้านตรวจสอบ';
+      }
+    }
+
+    function updateStatusBar(orderId, status, errorReason) {
+      const dot = document.getElementById('statusDot');
+      const text = document.getElementById('statusBarText');
+      const errEl = document.getElementById('statusErrorText');
+      if (!orderId) { text.textContent = 'ยังไม่มีออเดอร์ที่กำลังติดตาม'; errEl.classList.add('hidden'); return; }
+      text.textContent = `ออเดอร์ ${orderId} • สถานะ: ${status === 'ส่งสำเร็จแล้ว' ? 'ส่งสำเร็จแล้ว ✓' : status}`;
+      const steps = document.getElementById('statusSteps');
+      if (steps) {
+        const stages = ['รับออเดอร์', 'ตรวจชำระ', 'จัดส่ง', 'สำเร็จ'];
+        const rank = status === 'ส่งสำเร็จแล้ว' ? 4 : status === 'กำลังส่ง' ? 3 : (status === 'โอนแล้ว' ? 2 : 1);
+        steps.innerHTML = stages.map((label, i) => `<span class="rounded-full px-2 py-1 ${status === 'ผิดพลาด' && i === 1 ? 'bg-rose-500 text-white' : (i < rank ? 'bg-emerald-500 text-white' : 'bg-white/10 text-white/70')}">${i + 1} ${label}</span>`).join('');
+      }
+      if (status === 'ผิดพลาด' && errorReason) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-400 shrink-0';
+        errEl.textContent = `(เหตุผล: ${errorReason})`; errEl.classList.remove('hidden');
+      } else if (status === 'ส่งสำเร็จแล้ว') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0'; errEl.classList.add('hidden');
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full shrink-0'; dot.style.background = 'var(--brand-accent)'; errEl.classList.add('hidden');
+      }
+    }
+
+    async function fetchMyOrders() {
+      if (!state.lineProfile.idToken) return;
+      try {
+        const data = await api('my-orders');
+        const orders = data.orders || [];
+        state.myOrders = orders;
+        let changed = false;
+        orders.forEach(o => {
+          const prev = state.lastKnownStatuses[o.id];
+          if (prev && prev !== o.status) changed = true;
+          state.lastKnownStatuses[o.id] = o.status;
+        });
+        if (changed) { playChime(); showToast('สถานะออเดอร์ของคุณอัปเดตแล้ว!'); }
+        if (orders[0]) updateStatusBar(orders[0].order_code || orders[0].id, orders[0].status, orders[0].error_reason);
+        document.getElementById('myOrdersCount').textContent = `${orders.length} รายการ`;
+        document.getElementById('myOrdersList').innerHTML = orders.length
+          ? orders.map(o => {
+              const itemsText = Array.isArray(o.order_items) ? o.order_items.map(i => `${i.product_name} x${i.qty}`).join(', ') : '';
+              return `
+                <div class="p-3 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-mono text-xs font-bold text-stone-800">${escHtml(o.order_code || o.id)}</span>
+                    <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${o.status === 'ผิดพลาด' ? 'bg-rose-100 text-rose-700' : o.status === 'ส่งสำเร็จแล้ว' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${o.status === 'ส่งสำเร็จแล้ว' ? 'ส่งสำเร็จแล้ว ✓' : escHtml(o.status)}</span>
+                  </div>
+                  <p class="text-xs text-stone-700">${escHtml(itemsText)}</p>
+                  <div class="flex justify-between text-xs text-stone-500"><span>รวม ${Number(o.grand_total || 0)} บาท</span><span>${o.created_at ? new Date(o.created_at).toLocaleString('th-TH') : ''}</span></div>
+                  ${['รอชำระเงิน', 'รอตรวจสลิป', 'ผิดพลาด'].includes(o.status) && !state.shopExpired ? `<button type="button" onclick="editOrderSlip('${escHtml(o.id)}','${escHtml(o.order_code || o.id)}',${Number(o.grand_total) || 0})" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">แนบ/แก้ไขสลิป</button>` : ''}
+                </div>`;
+            }).join('')
+          : '<p class="text-xs text-stone-400">ยังไม่พบประวัติออเดอร์</p>';
+      } catch (_) {}
+    }
+
+    function editOrderSlip(orderId, orderCode, amount) {
+      openQrPayModal({ orderId, grandTotal: amount });
+      document.getElementById('qrOrderIdLabel').textContent = `${orderCode} • แก้ไขสลิป`;
+    }
+
+    async function loadStoreStatus() {
+      try {
+        const res = await api(`store?shop=${encodeURIComponent(SHOP_CONFIG.shopSlug)}`);
+        if (res.shop) {
+          if (res.shop.name) {
+            document.getElementById('shopTitle').textContent = res.shop.name;
+            document.title = `${res.shop.name} — สั่งเครื่องดื่ม & ติดตามสถานะ`;
+          }
+          applyShopTheme(res.shop);
+          applyShopLocation(res.shop);
+          state.shopExpired = !!res.expired;
+
+          const shopLiffId = (res.shop.settings?.liffId || res.shop.liffId || '').trim();
+          if (shopLiffId && !state.lineProfile.isLoggedIn && shopLiffId !== SHOP_CONFIG.liffId) {
+            SHOP_CONFIG.liffId = shopLiffId;
+            initLineLiff();
+          }
+        }
+        const openState = res.openState || {};
+        const manualClosed = !!res.shop?.settings?.manualClosed;
+        state.storeOpen = typeof openState.isOpen === 'boolean'
+          ? openState.isOpen
+          : (!manualClosed && !state.shopExpired);
+        const banner = document.getElementById('storeClosedBanner');
+        const bannerText = document.getElementById('storeClosedText');
+        banner.classList.toggle('hidden', state.storeOpen);
+        if (!state.storeOpen) {
+          bannerText.textContent = openState.closedReasonText
+            || (state.shopExpired
+              ? 'ร้านหมดอายุหรือถูกระงับการใช้งานชั่วคราว • ไม่สามารถสั่งซื้อได้ในขณะนี้'
+              : 'ขณะนี้ร้านปิดรับออเดอร์ • เปิด 06:30–16:00 น.');
+        }
+
+        if (Array.isArray(res.products) && res.products.length) {
+          state.menuItems = res.products.map(p => ({
+            id: p.id,
+            category: p.category || (/ชา|matcha|cocoa/i.test(p.name) ? 'ชาและอื่นๆ' : 'กาแฟ'),
+            name: p.name,
+            price: Number(p.price),
+            badge: p.badge || (p.enabled ? 'พร้อมขาย' : 'หมด'),
+            imageUrl: p.imageUrl || '',
+            enabled: !!p.enabled,
+            isLightRoast: /คั่วอ่อน|light/i.test(p.name),
+          }));
+          renderCategoryTabs();
+        }
+        renderAll();
+      } catch (_) {}
+    }
+
+    function renderMenu() {
+      const q = state.searchQuery.trim().toLowerCase();
+      const filtered = state.menuItems.filter(m => (state.selectedCategory === 'ทั้งหมด' || m.category === state.selectedCategory) && (!q || m.name.toLowerCase().includes(q)));
+      const cats = state.selectedCategory === 'ทั้งหมด' ? [...new Set(state.menuItems.map(m => m.category || 'ทั่วไป'))] : [state.selectedCategory];
+      const locked = state.shopExpired || !state.storeOpen;
+      document.getElementById('menuContainer').innerHTML = cats.map(cat => {
+        const list = filtered.filter(m => (m.category || 'ทั่วไป') === cat);
+        if (!list.length) return '';
+        return `
+          <div class="space-y-3">
+            <h2 class="text-base sm:text-lg font-bold text-stone-900">${escHtml(cat)}</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              ${list.map(item => {
+                const imgSrc = item.imageUrl || 'menu_preview/placeholder.svg';
+                const btnDisabled = !item.enabled || locked;
+                return `
+                  <div class="bg-white rounded-2xl p-3.5 border border-stone-200/80 flex items-center gap-3">
+                    <img src="${escHtml(imgSrc)}" alt="${escHtml(item.name)}" loading="lazy" class="w-24 h-24 sm:w-28 sm:h-28 rounded-xl object-cover bg-stone-100 shrink-0" onerror="this.onerror=null;this.src='menu_preview/placeholder.svg';" />
+                    <div class="min-w-0 flex-1">
+                      <span class="text-[11px] text-stone-500">${escHtml(item.badge)}${item.isLightRoast ? ' • เลือกโทนเมล็ดได้' : ''}</span>
+                      <h3 class="font-bold text-sm text-stone-900 truncate">${escHtml(item.name)}</h3>
+                      <p class="text-sm font-bold mt-0.5" style="color:var(--brand-primary)">${item.price} บาท</p>
+                    </div>
+                    <button type="button" data-add-id="${escHtml(item.id)}" ${btnDisabled ? 'disabled' : ''} class="shrink-0 px-3.5 py-2 rounded-xl ${btnDisabled ? 'bg-slate-300 text-slate-600 cursor-not-allowed' : 'text-white'} text-xs font-semibold" style="${btnDisabled ? '' : 'background:var(--brand-primary)'}">${!item.enabled ? 'หมด' : (locked ? 'ร้านปิด' : '+ เพิ่ม')}</button>
+                  </div>`;
+              }).join('')}
+            </div>
+          </div>`;
+      }).join('');
+      document.querySelectorAll('[data-add-id]').forEach(b => (b.onclick = () => addToCart(b.dataset.addId)));
+    }
+
+    function populateCartPanel(panelEl) {
+      if (!panelEl) return;
+      if (!panelEl.querySelector('[data-slot="cart-items"]')) {
+        panelEl.innerHTML = '';
+        panelEl.appendChild(document.getElementById('cartPanelTemplate').content.cloneNode(true));
+      }
+      const { subtotal, deliveryFee, grandTotal, totalQty } = calculateTotals();
+      panelEl.querySelector('[data-slot="cart-count"]').textContent = String(totalQty);
+      panelEl.querySelector('[data-slot="cart-items"]').innerHTML = state.cart.length
+        ? state.cart.map(item => `
+            <div class="p-3 rounded-xl bg-stone-50 border border-stone-200/80 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="text-sm font-bold text-stone-900 truncate">${escHtml(item.name)}</p>
+                  <p class="text-xs text-stone-500">${item.price} บาท × ${item.qty} = ${item.price * item.qty} บาท</p>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" data-qty-uid="${item.uid}" data-delta="-1" class="w-7 h-7 rounded-lg bg-white border font-bold">−</button>
+                  <span class="w-6 text-center text-xs font-bold">${item.qty}</span>
+                  <button type="button" data-qty-uid="${item.uid}" data-delta="1" class="w-7 h-7 rounded-lg bg-white border font-bold">+</button>
+                  <button type="button" data-rem-uid="${item.uid}" class="text-xs px-1.5" style="color:var(--brand-danger)">✕</button>
+                </div>
+              </div>
+              ${item.isLightRoast ? `<div class="flex items-center gap-1.5 flex-wrap"><span class="text-[11px] text-stone-600 font-semibold">โทนเมล็ด:</span>${LIGHT_ROAST_NOTES.map(tone => `<button type="button" data-bean-uid="${item.uid}" data-tone="${tone}" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${item.beanTone === tone ? 'text-white' : 'bg-white text-stone-700'}" style="${item.beanTone === tone ? 'background:var(--brand-primary);border-color:var(--brand-primary)' : ''}">${tone}</button>`).join('')}</div>` : ''}
+              <input type="text" data-note-uid="${item.uid}" value="${escHtml(item.note || '')}" placeholder="ระบุเพิ่มเติม เช่น หวานน้อย, ไม่น้ำแข็ง..." class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs" />
+            </div>`).join('')
+        : '<div class="py-6 text-center text-xs text-stone-400 border border-dashed rounded-xl">ตะกร้าว่างเปล่า</div>';
+
+      panelEl.querySelectorAll('.delivery-mode-btn').forEach(btn => {
+        const active = btn.dataset.deliveryMode === state.deliveryMode;
+        btn.className = `delivery-mode-btn py-2.5 px-3 rounded-xl text-sm font-semibold border ${active ? 'text-white' : 'bg-white text-stone-700'}`;
+        btn.style.backgroundColor = active ? 'var(--brand-primary)' : '';
+        btn.style.borderColor = active ? 'var(--brand-primary)' : '';
+        btn.onclick = () => { state.deliveryMode = btn.dataset.deliveryMode; renderAll(); if (state.deliveryMode === 'delivery') setTimeout(() => syncAllMaps(true), 120); };
+      });
+
+      const delBox = panelEl.querySelector('[data-slot="delivery-box"]');
+      const picBox = panelEl.querySelector('[data-slot="pickup-box"]');
+      delBox.classList.toggle('hidden', state.deliveryMode !== 'delivery');
+      picBox.classList.toggle('hidden', state.deliveryMode === 'delivery');
+      const activeBox = state.deliveryMode === 'delivery' ? delBox : picBox;
+      activeBox.querySelector('[data-field="customerName"]').value = state.customerName;
+      activeBox.querySelector('[data-field="customerPhone"]').value = state.customerPhone;
+      if (state.deliveryMode === 'delivery') {
+        delBox.querySelector('[data-field="distanceKm"]').value = state.distanceKm;
+        delBox.querySelector('[data-field="addressNote"]').value = state.addressNote;
+        delBox.querySelector('[data-slot="distance-status"]').textContent = state.distanceStatusText;
+        delBox.querySelector('[data-action="use-gps"]').onclick = requestCurrentLocation;
+        delBox.querySelector('[data-action="center-map"]').onclick = () => syncAllMaps(true);
+        syncMapElement(delBox.querySelector('[data-slot="map-canvas"]'), false);
+      }
+
+      panelEl.querySelector('[data-slot="subtotal"]').textContent = `${subtotal} บาท`;
+      panelEl.querySelector('[data-slot="delivery-fee"]').textContent = `${deliveryFee} บาท`;
+      panelEl.querySelector('[data-slot="grand-total"]').textContent = `${grandTotal} บาท`;
+      panelEl.querySelector('[data-slot="summary-preview"]').value = buildOrderSummaryText();
+
+      const locked = state.shopExpired || !state.storeOpen;
+      const submitBtn = panelEl.querySelector('[data-action="submit-order"]');
+      submitBtn.disabled = state.isSubmitting || locked;
+      submitBtn.textContent = state.shopExpired ? 'ร้านหมดอายุ / ถูกระงับ' : (!state.storeOpen ? 'ร้านปิดรับออเดอร์' : (state.isSubmitting ? 'กำลังส่งออเดอร์...' : 'ยืนยันออเดอร์ & เปิด QR Pay'));
+      submitBtn.onclick = handleSubmitOrder;
+      panelEl.querySelector('[data-action="clear-cart"]').onclick = () => { state.cart = []; renderAll(); };
+      panelEl.querySelector('[data-action="copy-summary"]').onclick = async () => { try { await navigator.clipboard.writeText(buildOrderSummaryText()); showToast('คัดลอกแล้ว'); } catch (_) {} };
+
+      panelEl.querySelectorAll('[data-qty-uid]').forEach(b => (b.onclick = () => {
+        const it = state.cart.find(x => x.uid === b.dataset.qtyUid);
+        if (!it) return;
+        it.qty += parseInt(b.dataset.delta, 10);
+        if (it.qty <= 0) state.cart = state.cart.filter(x => x.uid !== it.uid);
+        renderAll();
+      }));
+      panelEl.querySelectorAll('[data-rem-uid]').forEach(b => (b.onclick = () => { state.cart = state.cart.filter(x => x.uid !== b.dataset.remUid); renderAll(); }));
+      panelEl.querySelectorAll('[data-bean-uid]').forEach(b => (b.onclick = () => { const it = state.cart.find(x => x.uid === b.dataset.beanUid); if (it) { it.beanTone = b.dataset.tone; renderAll(); } }));
+      panelEl.querySelectorAll('[data-note-uid]').forEach(inp => (inp.oninput = () => { const it = state.cart.find(x => x.uid === inp.dataset.noteUid); if (it) { it.note = inp.value; panelEl.querySelector('[data-slot="summary-preview"]').value = buildOrderSummaryText(); } }));
+      activeBox.querySelectorAll('[data-field]').forEach(inp => (inp.oninput = () => {
+        const k = inp.dataset.field;
+        if (k === 'customerName') state.customerName = inp.value;
+        else if (k === 'customerPhone') state.customerPhone = inp.value;
+        else if (k === 'distanceKm') state.distanceKm = inp.value;
+        else if (k === 'addressNote') state.addressNote = inp.value;
+        const t = calculateTotals();
+        panelEl.querySelector('[data-slot="subtotal"]').textContent = `${t.subtotal} บาท`;
+        panelEl.querySelector('[data-slot="delivery-fee"]').textContent = `${t.deliveryFee} บาท`;
+        panelEl.querySelector('[data-slot="grand-total"]').textContent = `${t.grandTotal} บาท`;
+        panelEl.querySelector('[data-slot="summary-preview"]').value = buildOrderSummaryText();
+      }));
+    }
+
+    function renderAll() {
+      renderMenu();
+      populateCartPanel(document.getElementById('cartPanelDesktop'));
+      populateCartPanel(document.getElementById('cartPanelMobile'));
+      const t = calculateTotals();
+      document.getElementById('mobileHeaderBadge').textContent = String(t.totalQty);
+      document.getElementById('mobileBarQty').textContent = String(t.totalQty);
+      document.getElementById('mobileBarTotal').textContent = `${t.grandTotal} บาท`;
+      const uploadBtn = document.getElementById('uploadSlipBtn');
+      if (uploadBtn) uploadBtn.disabled = state.shopExpired;
+    }
+
+    async function initLineLiff() {
+      if (!SHOP_CONFIG.liffId || typeof window.liff === 'undefined') return;
+      try {
+        await window.liff.init({ liffId: SHOP_CONFIG.liffId });
+        if (!window.liff.isLoggedIn()) { if (window.liff.isInClient()) window.liff.login(); return; }
+        const p = await window.liff.getProfile();
+        state.lineProfile = { userId: p.userId || '', displayName: p.displayName || '', pictureUrl: p.pictureUrl || '', idToken: window.liff.getIDToken() || '', isLoggedIn: true };
+        if (!state.customerName && p.displayName) state.customerName = p.displayName;
+        document.getElementById('liffProfileBadge').classList.remove('hidden');
+        document.getElementById('liffProfileBadge').classList.add('inline-flex');
+        document.getElementById('liffDisplayName').textContent = p.displayName || 'ลูกค้า LINE';
+        if (p.pictureUrl) {
+          const av = document.getElementById('liffAvatar');
+          av.src = p.pictureUrl; av.classList.remove('hidden');
+          document.getElementById('liffAvatarFallback').classList.add('hidden');
+        }
+        renderAll();
+        fetchMyOrders();
+      } catch (_) {}
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('toastCloseBtn').onclick = () => document.getElementById('toastBanner').classList.add('hidden');
+      document.getElementById('qrModalCloseBtn').onclick = () => document.getElementById('qrPayModal').classList.add('hidden');
+      document.getElementById('qrPayBackdrop').onclick = () => document.getElementById('qrPayModal').classList.add('hidden');
+      document.getElementById('uploadSlipBtn').onclick = handleUploadSlip;
+      document.getElementById('slipFileInput').onchange = (e) => {
+        const f = e.target.files && e.target.files[0];
+        state.lastSlipFile = f || null;
+        const img = document.getElementById('slipPreviewImg');
+        if (f) { img.src = URL.createObjectURL(f); img.classList.remove('hidden'); } else img.classList.add('hidden');
+      };
+      document.getElementById('soundToggleBtn').onclick = () => {
+        state.soundEnabled = !state.soundEnabled;
+        document.getElementById('soundToggleBtn').textContent = state.soundEnabled ? '🔔 เสียง: เปิด' : '🔕 เสียง: ปิด';
+      };
+      document.getElementById('refreshStatusBtn').onclick = fetchMyOrders;
+      document.getElementById('toggleHistoryBtn').onclick = () => {
+        const box = document.getElementById('myOrdersList');
+        const show = box.classList.contains('hidden');
+        box.classList.toggle('hidden', !show);
+        document.getElementById('toggleHistoryBtn').textContent = show ? 'ซ่อนประวัติ' : 'ดูประวัติการสั่งซื้อ';
+        if (show) fetchMyOrders();
+      };
+      document.getElementById('openHistoryTop').onclick = () => {
+        const box = document.getElementById('myOrdersList');
+        box.classList.remove('hidden');
+        document.getElementById('toggleHistoryBtn').textContent = 'ซ่อนประวัติ';
+        box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        fetchMyOrders();
+      };
+      document.getElementById('searchInput').oninput = (e) => { state.searchQuery = e.target.value; renderMenu(); };
+      renderCategoryTabs();
+      const openDrawer = () => { document.getElementById('mobileCartDrawer').classList.remove('hidden'); if (state.deliveryMode === 'delivery') setTimeout(() => syncAllMaps(true), 120); };
+      document.getElementById('openCartBtn').onclick = openDrawer;
+      document.getElementById('mobileBarOpenBtn').onclick = openDrawer;
+      document.getElementById('closeCartBtn').onclick = () => document.getElementById('mobileCartDrawer').classList.add('hidden');
+      document.getElementById('mobileCartBackdrop').onclick = () => document.getElementById('mobileCartDrawer').classList.add('hidden');
+
+      renderAll();
+      initLineLiff();
+      loadStoreStatus();
+      setInterval(loadStoreStatus, 60000);
+      setInterval(fetchMyOrders, 15000);
+    });
+  </script>
+</body>
+</html>

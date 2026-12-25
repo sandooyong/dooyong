@@ -18,7 +18,7 @@
     .shop-logo-map-marker__ring { display:flex; width:42px; height:42px; box-sizing:border-box; overflow:hidden; align-items:center; justify-content:center; border:3px solid #fff; border-radius:50%; background:#fff; box-shadow:0 2px 9px rgba(0,0,0,.35); }
     .shop-logo-map-marker__ring img { display:block; width:100%; height:100%; object-fit:cover; border-radius:50%; }
   </style>
-  <link rel="icon" type="image/png" href="LOGO.png">
+  <link id="favicon" rel="icon" type="image/png" href="LOGO.png">
 </head>
 <body class="bg-slate-100 text-slate-800 antialiased">
   <header class="sticky top-0 z-30 text-white" style="background:var(--brand-primary)">
@@ -139,6 +139,7 @@
       if (st.logoUrl) {
         shopCoords.logoUrl = st.logoUrl;
         document.getElementById('riderLogoImg').src = st.logoUrl;
+        setFavicon(st.logoUrl);
       }
       if (shop?.name) {
         shopCoords.name = shop.name;
@@ -157,6 +158,53 @@
         shopMarker.setIcon(buildShopIcon(shopCoords.logoUrl, shopCoords.name)).bindTooltip(shopCoords.name);
         map.setView([shopCoords.lat, shopCoords.lng], 13);
       }
+    }
+
+    function setFavicon(url) {
+      const src = String(url || 'LOGO.png').trim();
+      const applyLink = (href, type = 'image/png') => {
+        document.querySelectorAll("link[rel~='icon']").forEach(el => el.remove());
+        const link = document.createElement('link');
+        link.id = 'favicon';
+        link.rel = 'icon';
+        link.type = type;
+        link.href = href;
+        document.head.appendChild(link);
+      };
+
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.referrerPolicy = 'no-referrer';
+      img.onload = () => {
+        try {
+          const size = 64;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          ctx.clearRect(0, 0, size, size);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+          ctx.closePath();
+          ctx.clip();
+
+          // crop แบบ cover ไม่ให้รูปเบี้ยว
+          const ratio = Math.max(size / img.width, size / img.height);
+          const w = img.width * ratio;
+          const h = img.height * ratio;
+          ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+          ctx.restore();
+
+          applyLink(canvas.toDataURL('image/png'), 'image/png');
+        } catch (_) {
+          applyLink(src, 'image/png');
+        }
+      };
+      img.onerror = () => {
+        applyLink(src, 'image/png');
+      };
+      img.src = src;
     }
 
     async function api(path, opts = {}) {

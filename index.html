@@ -8,6 +8,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="v7-config.js"></script>
+  <link id="favicon" rel="icon" type="image/png" href="LOGO.png">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -930,7 +931,17 @@
       const uploadBtn = document.getElementById('uploadSlipBtn');
       if (uploadBtn) uploadBtn.disabled = state.shopExpired;
     }
-
+    function setFavicon(url) {
+      let link = document.getElementById('favicon') || document.querySelector("link[rel~='icon']");
+      if (!link) {
+        link = document.createElement('link');
+        link.id = 'favicon';
+        link.rel = 'icon';
+        document.head.appendChild(link);
+      }
+      link.href = url || 'LOGO.png';
+    }
+    
     async function initLineLiff() {
       if (!SHOP_CONFIG.liffId || typeof window.liff === 'undefined') return;
       try {

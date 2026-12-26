@@ -362,7 +362,43 @@
     function escHtml(v) {
       return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
+    function detectTempKind(item) {
+      const txt = `${item?.badge || ''} ${item?.product_badge || ''} ${item?.note || ''} ${item?.name || ''} ${item?.product_name || ''}`.toLowerCase();
+      if (txt.includes('เย็น') || txt.includes('iced') || txt.includes('cold')) return 'cold';
+      if (txt.includes('ร้อน') || txt.includes('hot')) return 'hot';
+      return 'other';
+    }
 
+    function getTempRank(item) {
+      const kind = detectTempKind(item);
+      if (kind === 'cold') return 0;
+      if (kind === 'hot') return 1;
+      return 2;
+    }
+
+    function sortMenuPairColdFirst(items = []) {
+      return [...items].sort((a, b) => {
+        const nameCmp = String(a?.name || '').localeCompare(String(b?.name || ''), 'th');
+        if (nameCmp !== 0) return nameCmp;
+        const tempDiff = getTempRank(a) - getTempRank(b);
+        if (tempDiff !== 0) return tempDiff;
+        return Number(a?.price || 0) - Number(b?.price || 0);
+      });
+    }
+
+    function renderBadgePill(badgeText, sourceItem = null) {
+      const raw = String(badgeText || '').trim();
+      const kind = detectTempKind({ badge: raw, ...(sourceItem || {}) });
+      const label = raw || (kind === 'cold' ? 'เย็น' : kind === 'hot' ? 'ร้อน' : '');
+      if (!label) return '';
+      const cls =
+        kind === 'cold'
+          ? 'bg-sky-100 text-sky-800 border border-sky-200'
+          : kind === 'hot'
+          ? 'bg-rose-100 text-rose-800 border border-rose-200'
+          : 'bg-amber-100 text-amber-800 border border-amber-200';
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${cls}">${(typeof escHtml === 'function' ? escHtml : esc)(label)}</span>`;
+    }
     function buildShopMarkerIcon(logoUrl, title) {
       const src = logoUrl || 'LOGO.png';
       return window.L.divIcon({
@@ -771,14 +807,16 @@
         document.getElementById('myOrdersCount').textContent = `${orders.length} รายการ`;
         document.getElementById('myOrdersList').innerHTML = orders.length
           ? orders.map(o => {
-              const itemsText = Array.isArray(o.order_items) ? o.order_items.map(i => `${i.product_name} x${i.qty}`).join(', ') : '';
+              const itemsHtml = Array.isArray(o.order_items)
+                ? o.order_items.map(i => `<span class="inline-flex items-center gap-1 mr-2">${escHtml(i.product_name)} x${i.qty} ${renderBadgePill(i.badge || i.product_badge, i)}</span>`).join('')
+                : '';
               return `
                 <div class="p-3 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2">
                   <div class="flex items-center justify-between gap-2">
                     <span class="font-mono text-xs font-bold text-stone-800">${escHtml(o.order_code || o.id)}</span>
                     <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${o.status === 'ผิดพลาด' ? 'bg-rose-100 text-rose-700' : o.status === 'ส่งสำเร็จแล้ว' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${o.status === 'ส่งสำเร็จแล้ว' ? 'ส่งสำเร็จแล้ว ✓' : escHtml(o.status)}</span>
                   </div>
-                  <p class="text-xs text-stone-700">${escHtml(itemsText)}</p>
+                  <div class="text-xs text-stone-700">${itemsHtml}</div>
                   ${o.error_reason ? `<p class="text-xs text-rose-600 font-semibold">เหตุผล: ${escHtml(o.error_reason)}</p>` : ''}
                   <div class="flex justify-between text-xs text-stone-500"><span>รวม ${Number(o.grand_total || 0)} บาท</span><span>${o.created_at ? new Date(o.created_at).toLocaleString('th-TH') : ''}</span></div>
                   <div class="flex flex-wrap items-center gap-2 pt-0.5">
@@ -852,7 +890,7 @@
       const cats = state.selectedCategory === 'ทั้งหมด' ? [...new Set(state.menuItems.map(m => m.category || 'ทั่วไป'))] : [state.selectedCategory];
       const locked = state.shopExpired || !state.storeOpen;
       document.getElementById('menuContainer').innerHTML = cats.map(cat => {
-        const list = filtered.filter(m => (m.category || 'ทั่วไป') === cat);
+        const list = sortMenuPairColdFirst(filtered.filter(m => (m.category || 'ทั่วไป') === cat));
         if (!list.length) return '';
         return `
           <div class="space-y-3">

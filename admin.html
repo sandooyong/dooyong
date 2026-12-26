@@ -217,7 +217,43 @@
     function esc(v) {
       return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
+    function detectTempKind(item) {
+      const txt = `${item?.badge || ''} ${item?.product_badge || ''} ${item?.note || ''} ${item?.name || ''} ${item?.product_name || ''}`.toLowerCase();
+      if (txt.includes('เย็น') || txt.includes('iced') || txt.includes('cold')) return 'cold';
+      if (txt.includes('ร้อน') || txt.includes('hot')) return 'hot';
+      return 'other';
+    }
 
+    function getTempRank(item) {
+      const kind = detectTempKind(item);
+      if (kind === 'cold') return 0;
+      if (kind === 'hot') return 1;
+      return 2;
+    }
+
+    function sortMenuPairColdFirst(items = []) {
+      return [...items].sort((a, b) => {
+        const nameCmp = String(a?.name || '').localeCompare(String(b?.name || ''), 'th');
+        if (nameCmp !== 0) return nameCmp;
+        const tempDiff = getTempRank(a) - getTempRank(b);
+        if (tempDiff !== 0) return tempDiff;
+        return Number(a?.price || 0) - Number(b?.price || 0);
+      });
+    }
+
+    function renderBadgePill(badgeText, sourceItem = null) {
+      const raw = String(badgeText || '').trim();
+      const kind = detectTempKind({ badge: raw, ...(sourceItem || {}) });
+      const label = raw || (kind === 'cold' ? 'เย็น' : kind === 'hot' ? 'ร้อน' : '');
+      if (!label) return '';
+      const cls =
+        kind === 'cold'
+          ? 'bg-sky-100 text-sky-800 border border-sky-200'
+          : kind === 'hot'
+          ? 'bg-rose-100 text-rose-800 border border-rose-200'
+          : 'bg-amber-100 text-amber-800 border border-amber-200';
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${cls}">${(typeof escHtml === 'function' ? escHtml : esc)(label)}</span>`;
+    }
     function setCollapsible(btnId, bodyId, labelId, arrowId, open) {
       const btn = document.getElementById(btnId);
       const body = document.getElementById(bodyId);
@@ -401,10 +437,13 @@
     function renderProducts() {
       const activeCount = products.filter(p => p.enabled).length;
       document.getElementById('productCountLabel').textContent = `เปิดขาย ${activeCount} / ${products.length} รายการ`;
-      document.getElementById('productStockList').innerHTML = products.map(p => `
+      document.getElementById('productStockList').innerHTML = sortMenuPairColdFirst(products).map(p => `
         <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70">
-          <div class="min-w-0">
-            <p class="text-xs font-bold text-slate-900 truncate">${esc(p.name)}</p>
+          <div class="min-w-0 space-y-0.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <p class="text-xs font-bold text-slate-900 truncate">${esc(p.name)}</p>
+              ${renderBadgePill(p.badge, p)}
+            </div>
             <p class="text-[11px] text-slate-500">${Number(p.price)} บาท • ${esc(p.category || 'ทั่วไป')}</p>
           </div>
           <button type="button" onclick="toggleProduct('${esc(p.id)}', ${!p.enabled})" class="px-2.5 py-1.5 rounded-lg text-xs font-bold ${p.enabled ? 'bg-emerald-600 text-white' : 'bg-slate-300 text-slate-700'}">${p.enabled ? 'เปิดขาย' : 'หมด'}</button>
@@ -460,7 +499,9 @@
         : `แสดงทุกวัน (${orders.length} ออเดอร์)`;
 
       document.getElementById('ordersList').innerHTML = filtered.map(o => {
-        const items = Array.isArray(o.order_items) ? o.order_items.map(i => `${i.product_name} x${i.qty}${i.note ? ` (${i.note})` : ''}`).join(', ') : '';
+        const itemsHtml = Array.isArray(o.order_items)
+          ? o.order_items.map(i => `<span class="inline-flex items-center gap-1 mr-2 mb-0.5">${esc(i.product_name)} x${i.qty} ${renderBadgePill(i.badge || i.product_badge, i)}${i.note ? ` <span class="text-slate-500">(${esc(i.note)})</span>` : ''}</span>`).join('')
+          : '-';
         return `
           <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">

@@ -184,7 +184,43 @@
     function esc(v) {
       return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
+    function detectTempKind(item) {
+      const txt = `${item?.badge || ''} ${item?.product_badge || ''} ${item?.note || ''} ${item?.name || ''} ${item?.product_name || ''}`.toLowerCase();
+      if (txt.includes('เย็น') || txt.includes('iced') || txt.includes('cold')) return 'cold';
+      if (txt.includes('ร้อน') || txt.includes('hot')) return 'hot';
+      return 'other';
+    }
 
+    function getTempRank(item) {
+      const kind = detectTempKind(item);
+      if (kind === 'cold') return 0;
+      if (kind === 'hot') return 1;
+      return 2;
+    }
+
+    function sortMenuPairColdFirst(items = []) {
+      return [...items].sort((a, b) => {
+        const nameCmp = String(a?.name || '').localeCompare(String(b?.name || ''), 'th');
+        if (nameCmp !== 0) return nameCmp;
+        const tempDiff = getTempRank(a) - getTempRank(b);
+        if (tempDiff !== 0) return tempDiff;
+        return Number(a?.price || 0) - Number(b?.price || 0);
+      });
+    }
+
+    function renderBadgePill(badgeText, sourceItem = null) {
+      const raw = String(badgeText || '').trim();
+      const kind = detectTempKind({ badge: raw, ...(sourceItem || {}) });
+      const label = raw || (kind === 'cold' ? 'เย็น' : kind === 'hot' ? 'ร้อน' : '');
+      if (!label) return '';
+      const cls =
+        kind === 'cold'
+          ? 'bg-sky-100 text-sky-800 border border-sky-200'
+          : kind === 'hot'
+          ? 'bg-rose-100 text-rose-800 border border-rose-200'
+          : 'bg-amber-100 text-amber-800 border border-amber-200';
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${cls}">${(typeof escHtml === 'function' ? escHtml : esc)(label)}</span>`;
+    }
     async function api(path, opts = {}) {
       const { data: sData } = await sb.auth.getSession();
       const activeToken = sData?.session?.access_token || token;
@@ -345,12 +381,15 @@
     async function loadProducts() {
       if (!selectedShop) return;
       const data = await api(`store?shop=${encodeURIComponent(selectedShop.slug)}`);
-      currentProducts = data.products || [];
+      currentProducts = sortMenuPairColdFirst(data.products || []);
       $('productsList').innerHTML = currentProducts.map((p) => `
         <div class="p-2.5 rounded-xl border flex items-center gap-2.5 bg-slate-50">
           ${p.imageUrl ? `<img src="${esc(p.imageUrl)}" class="w-11 h-11 rounded-lg object-cover bg-white shrink-0" />` : ''}
-          <div class="min-w-0 flex-1">
-            <div class="font-bold truncate">${esc(p.name)}</div>
+          <div class="min-w-0 flex-1 space-y-0.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="font-bold truncate">${esc(p.name)}</span>
+              ${renderBadgePill(p.badge, p)}
+            </div>
             <div class="text-slate-600">${esc(p.category || 'ทั่วไป')} • ${Number(p.price || 0)} บาท • ${p.enabled ? 'พร้อมขาย' : 'หมด'}</div>
           </div>
           <div class="flex flex-col gap-1 shrink-0">

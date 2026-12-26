@@ -62,6 +62,20 @@
       <span id="riderRoleBadge" class="px-2.5 py-0.5 rounded-full font-bold bg-sky-100 text-sky-800">-</span>
     </div>
 
+    <div class="bg-white rounded-2xl p-3.5 border border-slate-200 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex gap-2">
+          <button id="tabDelivering" type="button" class="px-3.5 py-2 rounded-xl text-xs font-bold text-white" style="background:var(--brand-primary)">กำลังส่ง (0)</button>
+          <button id="tabDelivered" type="button" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700">ส่งสำเร็จแล้ว (0)</button>
+        </div>
+        <div class="flex items-center gap-1.5 text-xs">
+          <input id="riderDateInput" type="date" class="px-2.5 py-1.5 rounded-xl border bg-white font-semibold" />
+          <button id="riderTodayBtn" type="button" class="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold">วันนี้</button>
+          <button id="riderAllDatesBtn" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">ทุกวัน</button>
+        </div>
+      </div>
+    </div>
+
     <div class="bg-white rounded-2xl p-3 border border-slate-200">
       <div class="flex items-center justify-between mb-2">
         <span class="text-xs font-bold text-slate-700">แผนที่จุดรับสินค้าของร้าน</span>
@@ -85,9 +99,23 @@
       CFG.supabaseAnonKey || ''
     );
 
+    function toBangkokDateKey(isoString) {
+      if (!isoString) return '';
+      const d = new Date(isoString);
+      if (Number.isNaN(d.getTime())) return '';
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(d);
+    }
+
+    function getTodayBangkokKey() {
+      return toBangkokDateKey(new Date().toISOString());
+    }
+
     let accessToken = '';
     let currentUserEmail = '';
     let shopExpired = false;
+    let allOrders = [];
+    let activeTab = 'กำลังส่ง';
+    let selectedDate = getTodayBangkokKey();
     let shopCoords = {
       lat: Number(CFG.shopLat || 8.371476),
       lng: Number(CFG.shopLng || 98.298319),
@@ -99,6 +127,21 @@
 
     function esc(v) {
       return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function buildCustomerMapsUrl(order) {
+      const lat = Number(order?.customer_lat);
+      const lng = Number(order?.customer_lng);
+      if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+        return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}`;
+      }
+      const text = String(order?.address_note || '').trim();
+      const coordMatch = text.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);
+      if (coordMatch) {
+        return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${coordMatch[1]},${coordMatch[2]}`)}`;
+      }
+      if (/^https?:\/\//i.test(text)) return text;
+      return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(text || `${shopCoords.lat},${shopCoords.lng}`)}`;
     }
 
     function setActiveShopSlug(slug) {
@@ -165,13 +208,9 @@
       const applyLink = (href, type = 'image/png') => {
         document.querySelectorAll("link[rel~='icon']").forEach(el => el.remove());
         const link = document.createElement('link');
-        link.id = 'favicon';
-        link.rel = 'icon';
-        link.type = type;
-        link.href = href;
+        link.id = 'favicon'; link.rel = 'icon'; link.type = type; link.href = href;
         document.head.appendChild(link);
       };
-
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.referrerPolicy = 'no-referrer';
@@ -179,31 +218,18 @@
         try {
           const size = 64;
           const canvas = document.createElement('canvas');
-          canvas.width = size;
-          canvas.height = size;
+          canvas.width = size; canvas.height = size;
           const ctx = canvas.getContext('2d');
           ctx.clearRect(0, 0, size, size);
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
-          ctx.closePath();
-          ctx.clip();
-
-          // crop แบบ cover ไม่ให้รูปเบี้ยว
+          ctx.save(); ctx.beginPath(); ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2); ctx.closePath(); ctx.clip();
           const ratio = Math.max(size / img.width, size / img.height);
-          const w = img.width * ratio;
-          const h = img.height * ratio;
+          const w = img.width * ratio, h = img.height * ratio;
           ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
           ctx.restore();
-
           applyLink(canvas.toDataURL('image/png'), 'image/png');
-        } catch (_) {
-          applyLink(src, 'image/png');
-        }
+        } catch (_) { applyLink(src, 'image/png'); }
       };
-      img.onerror = () => {
-        applyLink(src, 'image/png');
-      };
+      img.onerror = () => applyLink(src, 'image/png');
       img.src = src;
     }
 
@@ -257,6 +283,58 @@
       }
     }
 
+    function renderRiderOrders() {
+      const dateScoped = selectedDate
+        ? allOrders.filter(o => toBangkokDateKey(o.created_at) === selectedDate)
+        : allOrders;
+
+      const delivering = dateScoped.filter(o => o.status === 'กำลังส่ง');
+      const delivered = dateScoped.filter(o => o.status === 'ส่งสำเร็จแล้ว');
+
+      const tabDeliv = document.getElementById('tabDelivering');
+      const tabDone = document.getElementById('tabDelivered');
+      tabDeliv.textContent = `กำลังส่ง (${delivering.length})`;
+      tabDone.textContent = `ส่งสำเร็จแล้ว (${delivered.length})`;
+
+      tabDeliv.className = `px-3.5 py-2 rounded-xl text-xs font-bold ${activeTab === 'กำลังส่ง' ? 'text-white' : 'bg-slate-100 text-slate-700'}`;
+      tabDeliv.style.background = activeTab === 'กำลังส่ง' ? 'var(--brand-primary)' : '';
+      tabDone.className = `px-3.5 py-2 rounded-xl text-xs font-bold ${activeTab === 'ส่งสำเร็จแล้ว' ? 'text-white' : 'bg-slate-100 text-slate-700'}`;
+      tabDone.style.background = activeTab === 'ส่งสำเร็จแล้ว' ? 'var(--brand-success)' : '';
+
+      const list = activeTab === 'กำลังส่ง' ? delivering : delivered;
+      document.getElementById('riderShopMeta').textContent =
+        `ร้าน: ${activeShopSlug} • ${selectedDate || 'ทุกวัน'} • ${activeTab} ${list.length} รายการ`;
+
+      document.getElementById('riderOrdersList').innerHTML = list.map(o => {
+        const items = Array.isArray(o.order_items) ? o.order_items.map(i => `${i.product_name} x${i.qty}${i.note ? ` (${i.note})` : ''}`).join(', ') : '';
+        const mapsHref = buildCustomerMapsUrl(o);
+        const hasCoords = Number.isFinite(Number(o.customer_lat)) && Number.isFinite(Number(o.customer_lng));
+        return `
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-xs font-bold text-slate-900">${esc(o.order_code || o.id)}</span>
+              <span class="text-xs px-2.5 py-0.5 rounded-full font-bold ${o.status === 'ส่งสำเร็จแล้ว' ? 'bg-emerald-100 text-emerald-700' : 'bg-sky-100 text-sky-700'}">${esc(o.status)}</span>
+            </div>
+            <div class="text-xs text-slate-600 space-y-1">
+              <p><b>ลูกค้า:</b> ${esc(o.customer_name)} • <a href="tel:${esc(o.customer_phone)}" class="text-blue-600 underline">${esc(o.customer_phone)}</a></p>
+              <p><b>ระยะทาง:</b> ${o.distance_km || 0} กม. • <b>ที่อยู่:</b> ${esc(o.address_note || '-')}</p>
+              ${hasCoords ? `<p><b>พิกัดลูกค้า:</b> ${Number(o.customer_lat).toFixed(6)}, ${Number(o.customer_lng).toFixed(6)}</p>` : ''}
+              <p><b>รายการ:</b> ${esc(items)}</p>
+              <p class="text-[11px] text-slate-400">${o.created_at ? new Date(o.created_at).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' }) : ''}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <a href="${esc(mapsHref)}" target="_blank" rel="noopener noreferrer" class="px-3 py-2 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold">
+                🗺️ เปิด Google Maps
+              </a>
+              ${o.status === 'กำลังส่ง' ? `
+                <input id="file-${esc(o.id)}" type="file" accept="image/*" capture="environment" ${shopExpired ? 'disabled' : ''} class="text-xs flex-1 min-w-[160px]" />
+                <button type="button" ${shopExpired ? 'disabled' : ''} onclick="uploadProof('${esc(o.id)}')" class="px-4 py-2 rounded-xl bg-emerald-600 disabled:opacity-40 text-white text-xs font-bold">อัปโหลดหลักฐานส่งของ</button>`
+                : `<p class="text-xs text-emerald-700 font-semibold">${o.proof_path ? '✓ อัปโหลดหลักฐานเรียบร้อยแล้ว' : 'สำเร็จแล้ว'}</p>`}
+            </div>
+          </div>`;
+      }).join('') || `<div class="bg-white rounded-2xl p-6 text-center text-sm text-slate-400">ไม่มีงาน${activeTab}ใน${selectedDate || 'ร้านนี้'}</div>`;
+    }
+
     async function loadOrders() {
       if (!accessToken) return;
       try {
@@ -266,29 +344,8 @@
           document.getElementById('shopExpiredBanner').classList.toggle('hidden', !shopExpired);
           applyShopTheme(data.shop);
         }
-        const orders = data.orders || [];
-        document.getElementById('riderShopMeta').textContent = `ร้าน: ${activeShopSlug} • งานจัดส่ง ${orders.length} รายการ`;
-
-        document.getElementById('riderOrdersList').innerHTML = orders.map(o => {
-          const items = Array.isArray(o.order_items) ? o.order_items.map(i => `${i.product_name} x${i.qty}${i.note ? ` (${i.note})` : ''}`).join(', ') : '';
-          return `
-            <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
-              <div class="flex items-center justify-between gap-2">
-                <span class="font-mono text-xs font-bold text-slate-900">${esc(o.order_code || o.id)}</span>
-                <span class="text-xs px-2.5 py-0.5 rounded-full font-bold ${o.status === 'ส่งสำเร็จแล้ว' ? 'bg-emerald-100 text-emerald-700' : 'bg-sky-100 text-sky-700'}">${esc(o.status)}</span>
-              </div>
-              <div class="text-xs text-slate-600 space-y-1">
-                <p><b>ลูกค้า:</b> ${esc(o.customer_name)} • <a href="tel:${esc(o.customer_phone)}" class="text-blue-600 underline">${esc(o.customer_phone)}</a></p>
-                <p><b>ระยะทาง:</b> ${o.distance_km || 0} กม. • <b>ที่อยู่:</b> ${esc(o.address_note || '-')}</p>
-                <p><b>รายการ:</b> ${esc(items)}</p>
-              </div>
-              ${o.status === 'กำลังส่ง' ? `
-                <div class="flex flex-wrap items-center gap-2 pt-1">
-                  <input id="file-${esc(o.id)}" type="file" accept="image/*" capture="environment" ${shopExpired ? 'disabled' : ''} class="text-xs flex-1" />
-                  <button type="button" ${shopExpired ? 'disabled' : ''} onclick="uploadProof('${esc(o.id)}')" class="px-4 py-2 rounded-xl bg-emerald-600 disabled:opacity-40 text-white text-xs font-bold">อัปโหลดหลักฐานส่งของ</button>
-                </div>` : `<p class="text-xs text-emerald-700 font-semibold">${o.proof_path ? '✓ อัปโหลดหลักฐานเรียบร้อยแล้ว' : 'สำเร็จแล้ว'}</p>`}
-            </div>`;
-        }).join('') || '<div class="bg-white rounded-2xl p-6 text-center text-sm text-slate-400">ยังไม่มีงานจัดส่งในร้านนี้</div>';
+        allOrders = data.orders || [];
+        renderRiderOrders();
       } catch (e) {
         document.getElementById('riderShopMeta').textContent = e.message;
       }
@@ -316,12 +373,24 @@
       document.getElementById('riderLogin').classList.add('hidden');
       document.getElementById('riderMain').classList.remove('hidden');
       document.getElementById('logoutBtn').classList.remove('hidden');
+      selectedDate = getTodayBangkokKey();
+      document.getElementById('riderDateInput').value = selectedDate;
       initMap();
       const ok = await resolveMemberShop();
       if (!ok) return;
       setActiveShopSlug(activeShopSlug);
       await loadOrders();
     }
+
+    document.getElementById('tabDelivering').onclick = () => { activeTab = 'กำลังส่ง'; renderRiderOrders(); };
+    document.getElementById('tabDelivered').onclick = () => { activeTab = 'ส่งสำเร็จแล้ว'; renderRiderOrders(); };
+    document.getElementById('riderDateInput').onchange = (e) => { selectedDate = e.target.value || ''; renderRiderOrders(); };
+    document.getElementById('riderTodayBtn').onclick = () => {
+      selectedDate = getTodayBangkokKey();
+      document.getElementById('riderDateInput').value = selectedDate;
+      renderRiderOrders();
+    };
+    document.getElementById('riderAllDatesBtn').onclick = () => { selectedDate = ''; document.getElementById('riderDateInput').value = ''; renderRiderOrders(); };
 
     document.getElementById('riderLoginBtn').onclick = async () => {
       const errEl = document.getElementById('riderLoginError');
@@ -349,6 +418,7 @@
     document.getElementById('refreshBtn').onclick = loadOrders;
 
     (async () => {
+      document.getElementById('riderDateInput').value = selectedDate;
       const { data } = await sb.auth.getSession();
       if (data.session?.access_token) {
         accessToken = data.session.access_token;

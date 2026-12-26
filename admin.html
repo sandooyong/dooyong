@@ -369,6 +369,7 @@
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${accessToken}`,
           'x-shop-slug': slug,
+          'apikey': CFG.supabaseAnonKey || '',
           ...(opts.headers || {}),
         },
       });
@@ -593,19 +594,31 @@
         true
       );
     }
-
+    let reviewBusy = false
     async function reviewSlip(orderId, approved, customReason = '') {
-      const reason = approved
-        ? ''
-        : (customReason || prompt('ระบุเหตุผลที่ปฏิเสธสลิป:', 'สลิปไม่ถูกต้อง กรุณาส่งใหม่') || 'สลิปไม่ถูกต้อง');
-      await api('admin/slip-review', { method: 'POST', body: JSON.stringify({ orderId, approved, reason }) });
-      await loadOrders();
+      if (reviewBusy) return;
+      reviewBusy = true;
+      try {
+        const reason = approved
+          ? ''
+          : (customReason || prompt('ระบุเหตุผลที่ปฏิเสธสลิป:', 'สลิปไม่ถูกต้อง กรุณาส่งใหม่') || 'สลิปไม่ถูกต้อง');
+        await api('admin/slip-review', { method: 'POST', body: JSON.stringify({ orderId, approved, reason }) });
+        await loadOrders();
+      } finally {
+        reviewBusy = false;
+      }
     }
 
     async function approveAndDispatch(orderId) {
-      await api('admin/slip-review', { method: 'POST', body: JSON.stringify({ orderId, approved: true, reason: '' }) });
-      await api('admin/order-status', { method: 'PATCH', body: JSON.stringify({ orderId, status: 'กำลังส่ง', errorReason: '' }) });
-      await loadOrders();
+      if (reviewBusy) return;
+      reviewBusy = true;
+      try {
+        await api('admin/slip-review', { method: 'POST', body: JSON.stringify({ orderId, approved: true, reason: '' }) });
+        await api('admin/order-status', { method: 'PATCH', body: JSON.stringify({ orderId, status: 'กำลังส่ง', errorReason: '' }) });
+        await loadOrders();
+      } finally {
+        reviewBusy = false;
+      }
     }
 
     async function changeStatus(orderId, status) {

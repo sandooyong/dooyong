@@ -53,11 +53,27 @@
   </div>
 
   <main id="adminMain" class="hidden max-w-7xl mx-auto px-4 py-6 space-y-5">
-    <div class="bg-white rounded-2xl p-4 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap gap-2" id="statusTabs"></div>
-      <div class="flex items-center gap-2">
-        <button id="toggleStoreBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white">กำลังตรวจสอบสถานะร้าน...</button>
-        <input id="searchInput" type="search" placeholder="ค้นหาเลขออเดอร์ / ชื่อ / เบอร์..." class="px-3.5 py-2 rounded-xl border text-sm w-60" />
+    <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap gap-2" id="statusTabs"></div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="toggleStoreBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white">กำลังตรวจสอบสถานะร้าน...</button>
+          <input id="searchInput" type="search" placeholder="ค้นหาเลขออเดอร์ / ชื่อ / เบอร์..." class="px-3.5 py-2 rounded-xl border text-sm w-60" />
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <label class="font-bold text-slate-700" for="filterDateInput">ปฏิทินรายการ:</label>
+          <input id="filterDateInput" type="date" class="px-3 py-1.5 rounded-xl border bg-white text-xs font-semibold" />
+          <button id="todayDateBtn" type="button" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold">วันนี้</button>
+          <button id="showAllDatesBtn" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">ดูทุกวัน</button>
+          <span id="dateSummaryBadge" class="text-slate-500 font-medium"></span>
+        </div>
+
+        <button id="exportExcelBtn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">
+          📊 โหลดรายการเป็น Excel (.csv)
+        </button>
       </div>
     </div>
 
@@ -98,16 +114,35 @@
     <div id="ordersList" class="space-y-3"></div>
   </main>
 
+  <!-- Modal ดูสลิป + ยืนยัน/ปฏิเสธ/ส่งไรเดอร์ในที่เดียว -->
   <div id="slipModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
     <div id="slipBackdrop" class="fixed inset-0 bg-black/60"></div>
-    <div class="relative z-10 bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl">
-      <div class="px-4 py-3 text-white flex justify-between items-center" style="background:var(--brand-primary)">
-        <span id="slipModalTitle" class="font-bold text-sm">หลักฐาน</span>
-        <button id="slipCloseBtn" type="button" class="text-xs px-2 py-1 rounded bg-white/10">✕</button>
+    <div class="relative z-10 bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl flex flex-col max-h-[92vh]">
+      <div class="px-4 py-3 text-white flex justify-between items-center shrink-0" style="background:var(--brand-primary)">
+        <div>
+          <span id="slipModalTitle" class="font-bold text-sm">หลักฐาน</span>
+          <p id="slipModalMeta" class="text-[11px] text-slate-300 font-mono"></p>
+        </div>
+        <button id="slipCloseBtn" type="button" class="text-xs px-2.5 py-1 rounded bg-white/10 hover:bg-white/20">✕</button>
       </div>
-      <div class="p-4 space-y-3">
-        <img id="slipModalImg" src="" alt="หลักฐาน" class="w-full max-h-[65vh] object-contain rounded-xl bg-slate-50" />
+      <div class="p-4 space-y-3 overflow-y-auto">
+        <img id="slipModalImg" src="" alt="หลักฐาน" class="w-full max-h-[52vh] object-contain rounded-xl bg-slate-50 border" />
         <p id="slipModalError" class="text-xs text-rose-600 hidden"></p>
+
+        <div id="slipReviewActions" class="hidden pt-2 border-t border-slate-100 space-y-2">
+          <input id="slipRejectReasonInput" type="text" value="สลิปไม่ถูกต้อง กรุณาส่งใหม่" placeholder="เหตุผลกรณีสลิปผิดพลาดหรือปลอม" class="w-full px-3 py-2 rounded-xl border text-xs" />
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button id="modalApproveSlipBtn" type="button" class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+              ✓ สลิปจริงถูกต้อง
+            </button>
+            <button id="modalApproveAndDispatchBtn" type="button" class="py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">
+              🚴 สลิปจริง + ส่งไรเดอร์
+            </button>
+            <button id="modalRejectSlipBtn" type="button" class="py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">
+              ✕ สลิปผิดพลาด/ปลอม
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -124,7 +159,19 @@
     const STATUSES = ['ทั้งหมด', 'รอชำระเงิน', 'รอตรวจสลิป', 'โอนแล้ว', 'กำลังส่ง', 'ส่งสำเร็จแล้ว', 'ผิดพลาด'];
     const DAY_LABELS = [['1', 'จันทร์'], ['2', 'อังคาร'], ['3', 'พุธ'], ['4', 'พฤหัส'], ['5', 'ศุกร์'], ['6', 'เสาร์'], ['0', 'อาทิตย์']];
 
+    function toBangkokDateKey(isoString) {
+      if (!isoString) return '';
+      const d = new Date(isoString);
+      if (Number.isNaN(d.getTime())) return '';
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(d);
+    }
+
+    function getTodayBangkokKey() {
+      return toBangkokDateKey(new Date().toISOString());
+    }
+
     let activeStatus = 'ทั้งหมด';
+    let selectedDate = getTodayBangkokKey();
     let orders = [];
     let products = [];
     let shopExpired = false;
@@ -145,6 +192,7 @@
     let knownOrderIds = null;
     let knownOrderStatuses = new Map();
     let accessToken = '';
+    let modalOrder = null;
 
     function esc(v) {
       return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -156,12 +204,8 @@
       if (Number.isNaN(d.getTime())) return '';
       const parts = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Bangkok',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hour12: false,
       }).formatToParts(d);
       const map = Object.fromEntries(parts.map(p => [p.type, p.value]));
       return `${map.year}-${map.month}-${map.day}T${map.hour}:${map.minute}`;
@@ -297,11 +341,26 @@
       }
     }
 
+    function getDateFilteredOrders() {
+      if (!selectedDate) return orders;
+      return orders.filter(o => toBangkokDateKey(o.created_at) === selectedDate);
+    }
+
+    function getFilteredOrders() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      return getDateFilteredOrders().filter(o => {
+        if (activeStatus !== 'ทั้งหมด' && o.status !== activeStatus) return false;
+        if (!q) return true;
+        return [o.order_code, o.id, o.customer_name, o.customer_phone].some(v => String(v || '').toLowerCase().includes(q));
+      });
+    }
+
     function renderTabs() {
+      const base = getDateFilteredOrders();
       const wrap = document.getElementById('statusTabs');
       wrap.innerHTML = STATUSES.map(st => {
         const active = st === activeStatus;
-        const count = st === 'ทั้งหมด' ? orders.length : orders.filter(o => o.status === st).length;
+        const count = st === 'ทั้งหมด' ? base.length : base.filter(o => o.status === st).length;
         return `<button type="button" data-st="${st}" class="px-3 py-1.5 rounded-xl text-xs font-bold ${active ? 'text-white' : 'bg-slate-100 text-slate-700'}" style="${active ? 'background:var(--brand-primary)' : ''}">${st} (${count})</button>`;
       }).join('');
       wrap.querySelectorAll('button').forEach(b => (b.onclick = () => { activeStatus = b.dataset.st; renderTabs(); renderOrders(); }));
@@ -326,16 +385,46 @@
       } catch (e) { alert(e.message); }
     }
 
+    function renderStepButtons(o) {
+      if (shopExpired) return '';
+      if (o.status === 'รอชำระเงิน') {
+        return `<button type="button" onclick="changeStatus('${esc(o.id)}', 'รอตรวจสลิป')" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold">→ รับตรวจสลิป</button>`;
+      }
+      if (o.status === 'รอตรวจสลิป') {
+        return `
+          <button type="button" onclick="reviewSlip('${esc(o.id)}', true, 'สลิปถูกต้อง')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">1. ยืนยันโอนแล้ว</button>
+          <button type="button" onclick="approveAndDispatch('${esc(o.id)}')" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">2. โอนแล้ว & ส่งไรเดอร์</button>
+        `;
+      }
+      if (o.status === 'โอนแล้ว') {
+        return o.delivery_mode === 'delivery'
+          ? `<button type="button" onclick="changeStatus('${esc(o.id)}', 'กำลังส่ง')" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">→ ส่งให้ไรเดอร์ (กำลังส่ง)</button>`
+          : `<button type="button" onclick="changeStatus('${esc(o.id)}', 'ส่งสำเร็จแล้ว')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">→ ลูกค้ารับแล้ว (สำเร็จ)</button>`;
+      }
+      if (o.status === 'กำลังส่ง') {
+        return `<button type="button" onclick="changeStatus('${esc(o.id)}', 'ส่งสำเร็จแล้ว')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">→ ปิดงานส่งสำเร็จ</button>`;
+      }
+      if (o.status === 'ผิดพลาด') {
+        return `<button type="button" onclick="changeStatus('${esc(o.id)}', 'รอตรวจสลิป')" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold">→ เปิดตรวจสลิปใหม่</button>`;
+      }
+      return '';
+    }
+
     function renderOrders() {
-      const q = document.getElementById('searchInput').value.trim().toLowerCase();
-      const filtered = orders.filter(o => {
-        if (activeStatus !== 'ทั้งหมด' && o.status !== activeStatus) return false;
-        if (!q) return true;
-        return [o.order_code, o.id, o.customer_name, o.customer_phone].some(v => String(v || '').toLowerCase().includes(q));
-      });
-      const pendingSlip = orders.filter(o => o.status === 'รอตรวจสลิป').length;
-      const revenue = orders.filter(o => ['โอนแล้ว', 'กำลังส่ง', 'ส่งสำเร็จแล้ว'].includes(o.status)).reduce((s, o) => s + Number(o.grand_total || 0), 0);
-      document.getElementById('summaryStats').textContent = `ร้าน: ${activeShopSlug} • ออเดอร์ ${orders.length} • รอตรวจสลิป ${pendingSlip} • ยอดสำเร็จ/โอนแล้ว ${revenue} บาท`;
+      const dateOrders = getDateFilteredOrders();
+      const filtered = getFilteredOrders();
+
+      const pendingSlip = dateOrders.filter(o => o.status === 'รอตรวจสลิป').length;
+      const revenue = dateOrders
+        .filter(o => ['โอนแล้ว', 'กำลังส่ง', 'ส่งสำเร็จแล้ว'].includes(o.status))
+        .reduce((s, o) => s + Number(o.grand_total || 0), 0);
+
+      document.getElementById('summaryStats').textContent =
+        `ร้าน: ${activeShopSlug} • ออเดอร์ ${dateOrders.length} • รอตรวจสลิป ${pendingSlip} • ยอดสำเร็จ/โอนแล้ว ${revenue} บาท`;
+
+      document.getElementById('dateSummaryBadge').textContent = selectedDate
+        ? `วันที่ ${selectedDate} (${dateOrders.length} ออเดอร์ • รวม ${revenue} บาท)`
+        : `แสดงทุกวัน (${orders.length} ออเดอร์)`;
 
       document.getElementById('ordersList').innerHTML = filtered.map(o => {
         const items = Array.isArray(o.order_items) ? o.order_items.map(i => `${i.product_name} x${i.qty}${i.note ? ` (${i.note})` : ''}`).join(', ') : '';
@@ -345,40 +434,37 @@
               <div>
                 <span class="font-mono text-xs font-bold text-slate-900">${esc(o.order_code || o.id)}</span>
                 <span class="ml-2 text-xs px-2.5 py-0.5 rounded-full font-bold ${o.status === 'ผิดพลาด' ? 'bg-rose-100 text-rose-700' : o.status === 'ส่งสำเร็จแล้ว' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${esc(o.status)}</span>
+                <span class="ml-1 text-[11px] text-slate-400">${o.created_at ? new Date(o.created_at).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' }) : ''}</span>
               </div>
               <span class="text-sm font-bold text-slate-900">${Number(o.grand_total || 0)} บาท</span>
             </div>
             <div class="text-xs text-slate-600 space-y-1">
               <p><b>ลูกค้า:</b> ${esc(o.customer_name)} (${esc(o.customer_phone)}) • <b>รับ:</b> ${o.delivery_mode === 'delivery' ? `จัดส่ง (${o.distance_km || 0} กม.)` : 'รับหน้าร้าน'}</p>
               ${o.address_note ? `<p><b>ที่อยู่:</b> ${esc(o.address_note)}</p>` : ''}
+              ${Number.isFinite(Number(o.customer_lat)) && Number.isFinite(Number(o.customer_lng)) ? `<p><b>พิกัด:</b> ${Number(o.customer_lat).toFixed(6)}, ${Number(o.customer_lng).toFixed(6)}</p>` : ''}
               <p><b>รายการ:</b> ${esc(items)}</p>
               ${o.error_reason ? `<p class="text-rose-600 font-semibold">เหตุผล: ${esc(o.error_reason)}</p>` : ''}
             </div>
-            <div class="flex flex-wrap gap-2 pt-1">
-              ${o.slip_path ? `<button type="button" onclick="openStoragePreview('private-order-files','${esc(o.slip_path)}','สลิปโอนเงิน')" class="px-3 py-1.5 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold">ดูสลิป</button>` : ''}
-              ${o.proof_path ? `<button type="button" onclick="openStoragePreview('private-order-files','${esc(o.proof_path)}','หลักฐานส่งของ')" class="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">ดูหลักฐานไรเดอร์</button>` : ''}
-              ${o.status === 'รอตรวจสลิป' ? `
-                <button type="button" ${shopExpired ? 'disabled' : ''} onclick="reviewSlip('${esc(o.id)}', true)" class="px-3 py-1.5 rounded-xl bg-emerald-600 disabled:opacity-40 text-white text-xs font-bold">อนุมัติสลิป</button>
-                <button type="button" ${shopExpired ? 'disabled' : ''} onclick="reviewSlip('${esc(o.id)}', false)" class="px-3 py-1.5 rounded-xl bg-rose-600 disabled:opacity-40 text-white text-xs font-bold">ปฏิเสธสลิป</button>` : ''}
-              <select ${shopExpired ? 'disabled' : ''} onchange="changeStatus('${esc(o.id)}', this.value)" class="px-2.5 py-1.5 rounded-xl border text-xs font-bold bg-white disabled:opacity-40">
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              ${o.slip_path ? `<button type="button" onclick="openOrderSlipModal('${esc(o.id)}')" class="px-3 py-1.5 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold">ตรวจสลิป</button>` : ''}
+              ${o.proof_path ? `<button type="button" onclick="openStoragePreview('private-order-files','${esc(o.proof_path)}','หลักฐานส่งของ','${esc(o.order_code || o.id)}')" class="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">ดูหลักฐานไรเดอร์</button>` : ''}
+              ${renderStepButtons(o)}
+              <select ${shopExpired ? 'disabled' : ''} onchange="changeStatus('${esc(o.id)}', this.value)" class="ml-auto px-2.5 py-1.5 rounded-xl border text-xs font-bold bg-white disabled:opacity-40">
                 ${['รอชำระเงิน', 'รอตรวจสลิป', 'โอนแล้ว', 'กำลังส่ง', 'ส่งสำเร็จแล้ว', 'ผิดพลาด'].map(s => `<option value="${s}" ${o.status === s ? 'selected' : ''}>${s}</option>`).join('')}
               </select>
             </div>
           </div>`;
-      }).join('') || '<div class="bg-white rounded-2xl p-6 text-center text-sm text-slate-400">ไม่พบออเดอร์</div>';
+      }).join('') || '<div class="bg-white rounded-2xl p-6 text-center text-sm text-slate-400">ไม่พบออเดอร์ตามตัวกรอง</div>';
     }
+
     function setFavicon(url) {
       const src = String(url || 'LOGO.png').trim();
       const applyLink = (href, type = 'image/png') => {
         document.querySelectorAll("link[rel~='icon']").forEach(el => el.remove());
         const link = document.createElement('link');
-        link.id = 'favicon';
-        link.rel = 'icon';
-        link.type = type;
-        link.href = href;
+        link.id = 'favicon'; link.rel = 'icon'; link.type = type; link.href = href;
         document.head.appendChild(link);
       };
-
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.referrerPolicy = 'no-referrer';
@@ -386,36 +472,31 @@
         try {
           const size = 64;
           const canvas = document.createElement('canvas');
-          canvas.width = size;
-          canvas.height = size;
+          canvas.width = size; canvas.height = size;
           const ctx = canvas.getContext('2d');
           ctx.clearRect(0, 0, size, size);
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
-          ctx.closePath();
-          ctx.clip();
-
-          // crop แบบ cover ไม่ให้รูปเบี้ยว
+          ctx.save(); ctx.beginPath(); ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2); ctx.closePath(); ctx.clip();
           const ratio = Math.max(size / img.width, size / img.height);
-          const w = img.width * ratio;
-          const h = img.height * ratio;
+          const w = img.width * ratio, h = img.height * ratio;
           ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
           ctx.restore();
-
           applyLink(canvas.toDataURL('image/png'), 'image/png');
-        } catch (_) {
-          applyLink(src, 'image/png');
-        }
+        } catch (_) { applyLink(src, 'image/png'); }
       };
-      img.onerror = () => {
-        applyLink(src, 'image/png');
-      };
+      img.onerror = () => applyLink(src, 'image/png');
       img.src = src;
     }
 
-    async function openStoragePreview(bucket, path, title) {
+    function closeSlipModal() {
+      modalOrder = null;
+      document.getElementById('slipModal').classList.add('hidden');
+      document.getElementById('slipReviewActions').classList.add('hidden');
+    }
+
+    async function openStoragePreview(bucket, path, title, meta = '', showReview = false) {
       document.getElementById('slipModalTitle').textContent = title;
+      document.getElementById('slipModalMeta').textContent = meta;
+      document.getElementById('slipReviewActions').classList.toggle('hidden', !showReview || shopExpired);
       const img = document.getElementById('slipModalImg');
       const err = document.getElementById('slipModalError');
       err.classList.add('hidden'); img.src = '';
@@ -425,14 +506,91 @@
       img.src = data.signedUrl;
     }
 
-    async function reviewSlip(orderId, approved) {
-      const reason = approved ? '' : (prompt('ระบุเหตุผลที่ปฏิเสธสลิป:', 'สลิปไม่ถูกต้อง กรุณาส่งใหม่') || 'สลิปไม่ถูกต้อง');
-      try { await api('admin/slip-review', { method: 'POST', body: JSON.stringify({ orderId, approved, reason }) }); await loadOrders(); } catch (e) { alert(e.message); }
+    async function openOrderSlipModal(orderId) {
+      const o = orders.find(x => String(x.id) === String(orderId));
+      if (!o || !o.slip_path) return;
+      modalOrder = o;
+      document.getElementById('slipRejectReasonInput').value = o.error_reason || 'สลิปไม่ถูกต้อง กรุณาส่งใหม่';
+      await openStoragePreview(
+        'private-order-files',
+        o.slip_path,
+        `ตรวจสลิป • ${Number(o.grand_total || 0)} บาท`,
+        `${o.order_code || o.id} • ${o.delivery_mode === 'delivery' ? 'จัดส่ง' : 'รับหน้าร้าน'}`,
+        true
+      );
+    }
+
+    async function reviewSlip(orderId, approved, customReason = '') {
+      const reason = approved
+        ? ''
+        : (customReason || prompt('ระบุเหตุผลที่ปฏิเสธสลิป:', 'สลิปไม่ถูกต้อง กรุณาส่งใหม่') || 'สลิปไม่ถูกต้อง');
+      await api('admin/slip-review', { method: 'POST', body: JSON.stringify({ orderId, approved, reason }) });
+      await loadOrders();
+    }
+
+    async function approveAndDispatch(orderId) {
+      await api('admin/slip-review', { method: 'POST', body: JSON.stringify({ orderId, approved: true, reason: '' }) });
+      await api('admin/order-status', { method: 'PATCH', body: JSON.stringify({ orderId, status: 'กำลังส่ง', errorReason: '' }) });
+      await loadOrders();
     }
 
     async function changeStatus(orderId, status) {
       const errorReason = status === 'ผิดพลาด' ? (prompt('ระบุเหตุผล:', 'ออเดอร์มีปัญหา') || 'ออเดอร์มีปัญหา') : '';
-      try { await api('admin/order-status', { method: 'PATCH', body: JSON.stringify({ orderId, status, errorReason }) }); await loadOrders(); } catch (e) { alert(e.message); await loadOrders(); }
+      try {
+        await api('admin/order-status', { method: 'PATCH', body: JSON.stringify({ orderId, status, errorReason }) });
+        await loadOrders();
+      } catch (e) {
+        alert(e.message);
+        await loadOrders();
+      }
+    }
+
+    function exportOrdersToExcelCsv() {
+      const rows = getDateFilteredOrders();
+      if (!rows.length) return alert('ไม่มีรายการออเดอร์สำหรับส่งออกในตัวกรองวันที่นี้');
+
+      const csvEscape = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+      const headers = [
+        'วันที่เวลา (BKK)', 'เลขออเดอร์', 'สถานะ', 'ลูกค้า', 'เบอร์โทร',
+        'วิธีรับ', 'ระยะทาง (กม.)', 'ละติจูด', 'ลองจิจูด', 'ที่อยู่', 'รายการสินค้า',
+        'ค่าเครื่องดื่ม', 'ค่าส่ง', 'ยอดรวมสุทธิ', 'หมายเหตุ/เหตุผล'
+      ];
+      const lines = [headers.map(csvEscape).join(',')];
+
+      for (const o of rows) {
+        const itemsText = Array.isArray(o.order_items)
+          ? o.order_items.map(i => `${i.product_name} x${i.qty}${i.note ? ` [${i.note}]` : ''}`).join(' | ')
+          : '';
+        lines.push([
+          o.created_at ? new Date(o.created_at).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' }) : '',
+          o.order_code || o.id,
+          o.status,
+          o.customer_name,
+          `'${o.customer_phone || ''}`,
+          o.delivery_mode === 'delivery' ? 'จัดส่ง' : 'รับหน้าร้าน',
+          o.distance_km || 0,
+          o.customer_lat ?? '',
+          o.customer_lng ?? '',
+          o.address_note || '',
+          itemsText,
+          Number(o.subtotal || 0),
+          Number(o.delivery_fee || 0),
+          Number(o.grand_total || 0),
+          o.error_reason || '',
+        ].map(csvEscape).join(','));
+      }
+
+      const bom = '\uFEFF';
+      const blob = new Blob([bom + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = selectedDate || getTodayBangkokKey();
+      a.href = url;
+      a.download = `${activeShopSlug}-orders-${stamp}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
     }
 
     async function loadStoreProducts() {
@@ -477,6 +635,8 @@
       document.getElementById('adminLogin').classList.add('hidden');
       document.getElementById('adminMain').classList.remove('hidden');
       document.getElementById('logoutBtn').classList.remove('hidden');
+      selectedDate = getTodayBangkokKey();
+      document.getElementById('filterDateInput').value = selectedDate;
       const ok = await resolveMemberShop();
       if (!ok) return;
       setActiveShopSlug(activeShopSlug);
@@ -543,13 +703,47 @@
       } catch (e) { alert(e.message); }
     };
 
+    document.getElementById('filterDateInput').onchange = (e) => {
+      selectedDate = e.target.value || '';
+      renderTabs();
+      renderOrders();
+    };
+    document.getElementById('todayDateBtn').onclick = () => {
+      selectedDate = getTodayBangkokKey();
+      document.getElementById('filterDateInput').value = selectedDate;
+      renderTabs();
+      renderOrders();
+    };
+    document.getElementById('showAllDatesBtn').onclick = () => {
+      selectedDate = '';
+      document.getElementById('filterDateInput').value = '';
+      renderTabs();
+      renderOrders();
+    };
+    document.getElementById('exportExcelBtn').onclick = exportOrdersToExcelCsv;
+
+    document.getElementById('modalApproveSlipBtn').onclick = async () => {
+      if (!modalOrder) return;
+      try { await reviewSlip(modalOrder.id, true, ''); closeSlipModal(); } catch (e) { alert(e.message); }
+    };
+    document.getElementById('modalApproveAndDispatchBtn').onclick = async () => {
+      if (!modalOrder) return;
+      try { await approveAndDispatch(modalOrder.id); closeSlipModal(); } catch (e) { alert(e.message); }
+    };
+    document.getElementById('modalRejectSlipBtn').onclick = async () => {
+      if (!modalOrder) return;
+      const reason = document.getElementById('slipRejectReasonInput').value.trim() || 'สลิปไม่ถูกต้อง';
+      try { await reviewSlip(modalOrder.id, false, reason); closeSlipModal(); } catch (e) { alert(e.message); }
+    };
+
     document.getElementById('refreshBtn').onclick = async () => { await loadStoreProducts(); await loadOrders(); };
     document.getElementById('soundBtn').onclick = () => { soundEnabled = !soundEnabled; document.getElementById('soundBtn').textContent = soundEnabled ? '🔔 เสียง' : '🔕 ปิด'; };
     document.getElementById('searchInput').oninput = renderOrders;
-    document.getElementById('slipCloseBtn').onclick = () => document.getElementById('slipModal').classList.add('hidden');
-    document.getElementById('slipBackdrop').onclick = () => document.getElementById('slipModal').classList.add('hidden');
+    document.getElementById('slipCloseBtn').onclick = closeSlipModal;
+    document.getElementById('slipBackdrop').onclick = closeSlipModal;
 
     (async () => {
+      document.getElementById('filterDateInput').value = selectedDate;
       const { data } = await sb.auth.getSession();
       if (data.session?.access_token) { accessToken = data.session.access_token; await startAdmin(); }
       setInterval(() => { if (accessToken) loadOrders(); }, 10000);

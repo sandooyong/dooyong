@@ -602,11 +602,12 @@
       if (state.shopExpired || !state.storeOpen) return showToast('ขณะนี้ร้านปิดรับออเดอร์ครับ');
       const menu = state.menuItems.find(m => m.id === id);
       if (!menu || !menu.enabled) return;
+      const isLightRoast = Boolean(menu.isLightRoast) || /คั่วอ่อน|light|americano-light/i.test(`${menu.id} ${menu.name}`);
       state.cart.push({
         uid: `${id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         id: menu.id, name: menu.name, price: Number(menu.price), qty: 1,
-        isLightRoast: /americano-light/i.test(menu.id),
-        beanTone: /americano-light/i.test(menu.id) ? LIGHT_ROAST_NOTES[0] : '',
+        isLightRoast,
+        beanTone: isLightRoast ? LIGHT_ROAST_NOTES[0] : '',
         note: '',
       });
       renderAll();
@@ -847,7 +848,7 @@
           state.shopExpired = !!res.expired;
 
           const shopLiffId = (res.shop.settings?.liffId || res.shop.liffId || '').trim();
-          if (shopLiffId && !state.lineProfile.isLoggedIn && shopLiffId !== SHOP_CONFIG.liffId) {
+          if (shopLiffId && !state.lineProfile.isLoggedIn && !liffInitialized && shopLiffId !== SHOP_CONFIG.liffId) {
             SHOP_CONFIG.liffId = shopLiffId;
             initLineLiff();
           }
@@ -1065,26 +1066,34 @@
       };
       img.src = src;
     }
-
+    let liffInitialized = false;
+    let liffInitPromise = null;
     async function initLineLiff() {
       if (!SHOP_CONFIG.liffId || typeof window.liff === 'undefined') return;
-      try {
-        await window.liff.init({ liffId: SHOP_CONFIG.liffId });
-        if (!window.liff.isLoggedIn()) { if (window.liff.isInClient()) window.liff.login(); return; }
-        const p = await window.liff.getProfile();
-        state.lineProfile = { userId: p.userId || '', displayName: p.displayName || '', pictureUrl: p.pictureUrl || '', idToken: window.liff.getIDToken() || '', isLoggedIn: true };
-        if (!state.customerName && p.displayName) state.customerName = p.displayName;
-        document.getElementById('liffProfileBadge').classList.remove('hidden');
-        document.getElementById('liffProfileBadge').classList.add('inline-flex');
-        document.getElementById('liffDisplayName').textContent = p.displayName || 'ลูกค้า LINE';
-        if (p.pictureUrl) {
-          const av = document.getElementById('liffAvatar');
-          av.src = p.pictureUrl; av.classList.remove('hidden');
-          document.getElementById('liffAvatarFallback').classList.add('hidden');
-        }
-        renderAll();
-        fetchMyOrders();
-      } catch (_) {}
+      if (liffInitPromise) return liffInitPromise;
+      liffInitPromise = (async () => {
+        try {
+          if (!liffInitialized) {
+            await window.liff.init({ liffId: SHOP_CONFIG.liffId });
+            liffInitialized = true;
+          }
+          if (!window.liff.isLoggedIn()) { if (window.liff.isInClient()) window.liff.login(); return; }
+          const p = await window.liff.getProfile();
+          state.lineProfile = { userId: p.userId || '', displayName: p.displayName || '', pictureUrl: p.pictureUrl || '', idToken: window.liff.getIDToken() || '', isLoggedIn: true };
+          if (!state.customerName && p.displayName) state.customerName = p.displayName;
+          document.getElementById('liffProfileBadge').classList.remove('hidden');
+          document.getElementById('liffProfileBadge').classList.add('inline-flex');
+          document.getElementById('liffDisplayName').textContent = p.displayName || 'ลูกค้า LINE';
+          if (p.pictureUrl) {
+            const av = document.getElementById('liffAvatar');
+            av.src = p.pictureUrl; av.classList.remove('hidden');
+            document.getElementById('liffAvatarFallback').classList.add('hidden');
+          }
+          renderAll();
+          fetchMyOrders();
+        } catch (_) {}
+      })();
+      return liffInitPromise;
     }
 
     document.addEventListener('DOMContentLoaded', () => {

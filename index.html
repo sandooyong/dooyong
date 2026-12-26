@@ -397,7 +397,7 @@
           : kind === 'hot'
           ? 'bg-rose-100 text-rose-800 border border-rose-200'
           : 'bg-amber-100 text-amber-800 border border-amber-200';
-      return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${cls}">${(typeof escHtml === 'function' ? escHtml : esc)(label)}</span>`;
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${cls}">${escHtml(label)}</span>`;
     }
     function buildShopMarkerIcon(logoUrl, title) {
       const src = logoUrl || 'LOGO.png';
@@ -903,7 +903,10 @@
                   <div class="bg-white rounded-2xl p-3.5 border border-stone-200/80 flex items-center gap-3">
                     <img src="${escHtml(imgSrc)}" alt="${escHtml(item.name)}" loading="lazy" class="w-24 h-24 sm:w-28 sm:h-28 rounded-xl object-cover bg-stone-100 shrink-0" onerror="this.onerror=null;this.src='menu_preview/placeholder.svg';" />
                     <div class="min-w-0 flex-1">
-                      <span class="text-[11px] text-stone-500">${escHtml(item.badge)}${item.isLightRoast ? ' • เลือกโทนเมล็ดได้' : ''}</span>
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        ${renderBadgePill(item.badge, item)}
+                        ${item.isLightRoast ? '<span class="text-[11px] text-stone-500">• เลือกโทนเมล็ดได้</span>' : ''}
+                      </div>
                       <h3 class="font-bold text-sm text-stone-900 truncate">${escHtml(item.name)}</h3>
                       <p class="text-sm font-bold mt-0.5" style="color:var(--brand-primary)">${item.price} บาท</p>
                     </div>

@@ -516,7 +516,7 @@
               <p><b>ลูกค้า:</b> ${esc(o.customer_name)} (${esc(o.customer_phone)}) • <b>รับ:</b> ${o.delivery_mode === 'delivery' ? `จัดส่ง (${o.distance_km || 0} กม.)` : 'รับหน้าร้าน'}</p>
               ${o.address_note ? `<p><b>ที่อยู่:</b> ${esc(o.address_note)}</p>` : ''}
               ${Number.isFinite(Number(o.customer_lat)) && Number.isFinite(Number(o.customer_lng)) ? `<p><b>พิกัด:</b> ${Number(o.customer_lat).toFixed(6)}, ${Number(o.customer_lng).toFixed(6)}</p>` : ''}
-              <p><b>รายการ:</b> ${esc(items)}</p>
+              <div><b>รายการ:</b> ${itemsHtml}</div>
               ${o.error_reason ? `<p class="text-rose-600 font-semibold">เหตุผล: ${esc(o.error_reason)}</p>` : ''}
             </div>
             <div class="flex flex-wrap items-center gap-2 pt-1">

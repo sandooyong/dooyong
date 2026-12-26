@@ -219,7 +219,7 @@
           : kind === 'hot'
           ? 'bg-rose-100 text-rose-800 border border-rose-200'
           : 'bg-amber-100 text-amber-800 border border-amber-200';
-      return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${cls}">${(typeof escHtml === 'function' ? escHtml : esc)(label)}</span>`;
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${cls}">${esc(label)}</span>`;
     }
     async function api(path, opts = {}) {
       const { data: sData } = await sb.auth.getSession();
@@ -561,6 +561,22 @@
         await loadProducts();
       } catch (err) { $('prodMsg').textContent = err.message; }
     };
+    (async () => {
+      const { data } = await sb.auth.getSession();
+      if (data.session?.access_token) {
+        token = data.session.access_token;
+        $('loginBox').classList.add('hidden');
+        $('appBox').classList.remove('hidden');
+        $('logoutBtn').classList.remove('hidden');
+        updateThemePreview();
+        try {
+          await loadShops();
+          if (shops[0]) await selectShop(shops[0].id);
+        } catch (err) {
+          $('shopMsg').textContent = err.message;
+        }
+      }
+    })();
   </script>
 </body>
 </html>

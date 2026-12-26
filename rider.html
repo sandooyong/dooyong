@@ -94,7 +94,7 @@
       <div class="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">
           <button id="roundModeToggleBtn" type="button" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold">
-            🔄 โหมดเรียงลำดับวิ่งเป็นรอบ: เปิด
+            🏁 โหมดแทร็กวิ่งเป็นรอบ: เปิด
           </button>
           <button id="updateSequenceBtn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
             ⚡ อัปเดตลำดับ
@@ -105,11 +105,11 @@
     </div>
 
     <div class="bg-white rounded-2xl p-3 border border-slate-200 space-y-2">
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-bold text-slate-700">แผนที่จุดรับสินค้า & ลำดับจุดส่ง (เฉพาะที่ยังไม่ส่ง)</span>
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-bold text-slate-700">GPS แทร็กถนนจริง (จบที่จุดสุดท้าย ไม่วนกลับร้าน)</span>
         <span id="riderCoordsText" class="text-[11px] text-slate-500"></span>
       </div>
-      <div id="riderMap" class="w-full h-56 rounded-xl overflow-hidden bg-slate-100"></div>
+      <div id="riderMap" class="w-full h-60 rounded-xl overflow-hidden bg-slate-100"></div>
     </div>
 
     <div id="riderOrdersList" class="space-y-3"></div>
@@ -155,7 +155,10 @@
     let map = null;
     let shopMarker = null;
     let stopMarkersLayer = null;
-    let routeLine = null;
+    let routeCasingLine = null;
+    let routeCoreLine = null;
+    let lastRouteKey = '';
+    let lastRouteFetchId = 0;
 
     function esc(v) {
       return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -178,7 +181,6 @@
       return Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
     }
 
-    // ปักหมุดอย่างเดียว ไม่เข้าโหมดนำทางอัตโนมัติ
     function buildCustomerMapsUrl(order) {
       if (hasValidCoords(order)) {
         const lat = Number(order.customer_lat);
@@ -194,45 +196,76 @@
       return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(text || `${shopCoords.lat},${shopCoords.lng}`)}`;
     }
 
+    function openPathLengthKm(origin, stops) {
+      let total = 0;
+      let curLat = origin.lat;
+      let curLng = origin.lng;
+      for (const s of stops) {
+        const lat = Number(s.customer_lat);
+        const lng = Number(s.customer_lng);
+        total += haversineKm(curLat, curLng, lat, lng);
+        curLat = lat;
+        curLng = lng;
+      }
+      return total;
+    }
+
+    function optimizeOpenTrack2Opt(origin, stops) {
+      const route = stops.slice();
+      if (route.length < 3) return route;
+      let improved = true;
+      let guard = 0;
+      while (improved && guard < 40) {
+        improved = false;
+        guard += 1;
+        let bestLen = openPathLengthKm(origin, route);
+        for (let i = 0; i < route.length - 1; i++) {
+          for (let j = i + 1; j < route.length; j++) {
+            const candidate = route.slice(0, i).concat(route.slice(i, j + 1).reverse(), route.slice(j + 1));
+            const candLen = openPathLengthKm(origin, candidate);
+            if (candLen + 1e-4 < bestLen) {
+              route.splice(0, route.length, ...candidate);
+              bestLen = candLen;
+              improved = true;
+            }
+          }
+        }
+      }
+      return route;
+    }
+
+    // เรียงแบบกวาดมุมรอบจุดร้าน (Angular Sweep) + 2-Opt เปิดปลายทาง (ไม่วนกลับร้าน)
     function computeRoundSequence(deliveringOrders) {
-      const remaining = deliveringOrders.slice();
+      const withCoords = deliveringOrders.filter(hasValidCoords);
+      const withoutCoords = deliveringOrders.filter(o => !hasValidCoords(o));
+
+      const swept = withCoords.slice().sort((a, b) => {
+        const angA = Math.atan2(Number(a.customer_lat) - shopCoords.lat, Number(a.customer_lng) - shopCoords.lng);
+        const angB = Math.atan2(Number(b.customer_lat) - shopCoords.lat, Number(b.customer_lng) - shopCoords.lng);
+        if (Math.abs(angA - angB) > 1e-6) return angA - angB;
+        const dA = haversineKm(shopCoords.lat, shopCoords.lng, Number(a.customer_lat), Number(a.customer_lng));
+        const dB = haversineKm(shopCoords.lat, shopCoords.lng, Number(b.customer_lat), Number(b.customer_lng));
+        return dA - dB;
+      });
+
+      const optimized = optimizeOpenTrack2Opt(shopCoords, swept);
       const ordered = [];
       let curLat = shopCoords.lat;
       let curLng = shopCoords.lng;
       let totalEstKm = 0;
 
-      const withCoords = remaining.filter(hasValidCoords);
-      const withoutCoords = remaining.filter(o => !hasValidCoords(o));
-
-      while (withCoords.length) {
-        let bestIdx = 0;
-        let bestDist = Infinity;
-        for (let i = 0; i < withCoords.length; i++) {
-          const lat = Number(withCoords[i].customer_lat);
-          const lng = Number(withCoords[i].customer_lng);
-          const d = haversineKm(curLat, curLng, lat, lng);
-          if (d < bestDist) {
-            bestDist = d;
-            bestIdx = i;
-          }
-        }
-        const picked = withCoords.splice(bestIdx, 1)[0];
-        totalEstKm += bestDist;
-        curLat = Number(picked.customer_lat);
-        curLng = Number(picked.customer_lng);
-        ordered.push({
-          order: picked,
-          stopNumber: ordered.length + 1,
-          legKm: Number.isFinite(bestDist) ? bestDist : null,
-        });
+      for (const o of optimized) {
+        const lat = Number(o.customer_lat);
+        const lng = Number(o.customer_lng);
+        const legKm = haversineKm(curLat, curLng, lat, lng);
+        totalEstKm += legKm;
+        curLat = lat;
+        curLng = lng;
+        ordered.push({ order: o, stopNumber: ordered.length + 1, legKm });
       }
 
       for (const o of withoutCoords) {
-        ordered.push({
-          order: o,
-          stopNumber: ordered.length + 1,
-          legKm: null,
-        });
+        ordered.push({ order: o, stopNumber: ordered.length + 1, legKm: null });
       }
 
       return { ordered, totalEstKm };
@@ -257,14 +290,15 @@
       });
     }
 
-    function buildStopPinIcon(num) {
+    function buildStopPinIcon(num, isFinish) {
+      const bg = isFinish ? '#0f172a' : '#e11d48';
       return L.divIcon({
         className: 'rider-stop-pin',
-        html: `<div style="position:relative;width:30px;height:38px;display:flex;align-items:flex-start;justify-content:center;">
-          <div style="width:28px;height:28px;border-radius:9999px;background:#e11d48;color:#fff;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(190,18,60,.45);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;">${num}</div>
+        html: `<div style="position:relative;width:32px;height:38px;display:flex;align-items:flex-start;justify-content:center;">
+          <div style="width:28px;height:28px;border-radius:9999px;background:${bg};color:#fff;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(15,23,42,.4);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;">${isFinish ? '🏁' : num}</div>
         </div>`,
-        iconSize: [30, 38],
-        iconAnchor: [15, 28],
+        iconSize: [32, 38],
+        iconAnchor: [16, 28],
       });
     }
 
@@ -277,29 +311,69 @@
         title: shopCoords.name,
       }).addTo(map).bindTooltip(shopCoords.name);
       stopMarkersLayer = L.layerGroup().addTo(map);
-      routeLine = L.polyline([], { color: '#e11d48', weight: 3, dashArray: '6, 6' }).addTo(map);
+      routeCasingLine = L.polyline([], { color: '#ffffff', weight: 8, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(map);
+      routeCoreLine = L.polyline([], { color: '#e11d48', weight: 5, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(map);
     }
 
-    function syncRiderMapStops(orderedDelivering) {
-      if (!map || !stopMarkersLayer || !routeLine) return;
+    function setRouteLines(latLngs, dashedFallback = false) {
+      if (!routeCasingLine || !routeCoreLine) return;
+      routeCasingLine.setLatLngs(latLngs);
+      routeCoreLine.setStyle({ dashArray: dashedFallback ? '7, 7' : null });
+      routeCoreLine.setLatLngs(latLngs);
+    }
+
+    async function syncRiderMapStops(orderedDelivering, estStraightKm) {
+      if (!map || !stopMarkersLayer || !routeCasingLine || !routeCoreLine) return;
       stopMarkersLayer.clearLayers();
+      const coordStops = orderedDelivering.filter(x => hasValidCoords(x.order));
       const pts = [[shopCoords.lat, shopCoords.lng]];
 
-      orderedDelivering.forEach(({ order, stopNumber }) => {
-        if (!hasValidCoords(order)) return;
+      coordStops.forEach(({ order, stopNumber }, idx) => {
         const lat = Number(order.customer_lat);
         const lng = Number(order.customer_lng);
         pts.push([lat, lng]);
-        const marker = L.marker([lat, lng], { icon: buildStopPinIcon(stopNumber) })
-          .bindTooltip(`จุดที่ ${stopNumber}: ${esc(order.customer_name)}`);
+        const isLast = idx === coordStops.length - 1;
+        const marker = L.marker([lat, lng], { icon: buildStopPinIcon(stopNumber, isLast) })
+          .bindTooltip(`${isLast ? 'ปลายทาง' : `จุดที่ ${stopNumber}`}: ${esc(order.customer_name)}`);
         marker.addTo(stopMarkersLayer);
       });
 
-      routeLine.setLatLngs(pts.length > 1 ? pts : []);
-      if (pts.length > 1) {
-        map.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 15 });
-      } else {
+      if (pts.length <= 1) {
+        setRouteLines([], false);
+        lastRouteKey = '';
         map.setView([shopCoords.lat, shopCoords.lng], 13);
+        return;
+      }
+
+      map.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 15 });
+
+      const routeKey = `${sequenceVersion}|${roundSortEnabled}|${pts.map(p => `${p[0].toFixed(5)},${p[1].toFixed(5)}`).join(';')}`;
+      if (routeKey === lastRouteKey && routeCoreLine.getLatLngs().length > 1) return;
+
+      const fetchId = ++lastRouteFetchId;
+      const osrmCoords = pts.map(p => `${p[1]},${p[0]}`).join(';');
+      const url = `https://router.project-osrm.org/route/v1/driving/${osrmCoords}?overview=full&geometries=geojson&steps=false`;
+
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (fetchId !== lastRouteFetchId) return;
+        const route = data?.routes?.[0];
+        if (data?.code !== 'Ok' || !route?.geometry?.coordinates?.length) throw new Error('no route');
+
+        const roadLatLngs = route.geometry.coordinates.map(c => [c[1], c[0]]);
+        setRouteLines(roadLatLngs, false);
+        lastRouteKey = routeKey;
+
+        const roadKm = (route.distance / 1000).toFixed(1);
+        const mins = Math.max(1, Math.round(route.duration / 60));
+        document.getElementById('routeSummaryBadge').textContent =
+          `แทร็ก ${coordStops.length} จุด • ตามถนน ${roadKm} กม. (~${mins} นาที) • ชุด #${sequenceVersion}`;
+      } catch (_) {
+        if (fetchId !== lastRouteFetchId) return;
+        setRouteLines(pts, true);
+        document.getElementById('routeSummaryBadge').textContent =
+          `แทร็ก ${coordStops.length} จุด • เส้นตรง ~${estStraightKm.toFixed(1)} กม. • ชุด #${sequenceVersion}`;
       }
     }
 
@@ -422,17 +496,17 @@
       const deliveredRaw = dateScoped.filter(o => o.status === 'ส่งสำเร็จแล้ว');
 
       const { ordered: roundDelivering, totalEstKm } = computeRoundSequence(deliveringRaw);
-      syncRiderMapStops(roundDelivering);
+      syncRiderMapStops(roundDelivering, totalEstKm);
 
       const roundBtn = document.getElementById('roundModeToggleBtn');
       roundBtn.textContent = roundSortEnabled
-        ? '🔄 โหมดเรียงลำดับวิ่งเป็นรอบ: เปิด'
-        : '🔄 โหมดเรียงลำดับวิ่งเป็นรอบ: ปิด';
+        ? '🏁 โหมดแทร็กวิ่งเป็นรอบ: เปิด'
+        : '🏁 โหมดแทร็กวิ่งเป็นรอบ: ปิด';
       roundBtn.className = `px-3.5 py-2 rounded-xl text-white text-xs font-bold ${roundSortEnabled ? 'bg-amber-500 hover:bg-amber-600' : 'bg-slate-400 hover:bg-slate-500'}`;
 
-      document.getElementById('routeSummaryBadge').textContent = deliveringRaw.length
-        ? `รอบนี้ ${deliveringRaw.length} จุด • ระยะเส้นตรงโดยประมาณ ${totalEstKm.toFixed(1)} กม. (ชุดที่ #${sequenceVersion})`
-        : 'ไม่มีจุดส่งค้างในรอบนี้';
+      if (!deliveringRaw.length) {
+        document.getElementById('routeSummaryBadge').textContent = 'ไม่มีจุดส่งค้างในรอบนี้';
+      }
 
       const tabDeliv = document.getElementById('tabDelivering');
       const tabDone = document.getElementById('tabDelivered');
@@ -451,15 +525,16 @@
       document.getElementById('riderShopMeta').textContent =
         `ร้าน: ${activeShopSlug} • ${selectedDate || 'ทุกวัน'} • ${activeTab} ${list.length} รายการ`;
 
-      document.getElementById('riderOrdersList').innerHTML = list.map(({ order: o, stopNumber, legKm }) => {
-        const items = Array.isArray(o.order_items) ? o.order_items.map(i => `${i.product_name} x${i.qty}${i.note ? ` (${i.note})` : ''}`).join(', ') : '';
+      document.getElementById('riderOrdersList').innerHTML = list.map(({ order: o, stopNumber, legKm }, i) => {
+        const items = Array.isArray(o.order_items) ? o.order_items.map(it => `${it.product_name} x${it.qty}${it.note ? ` (${it.note})` : ''}`).join(', ') : '';
         const mapsHref = buildCustomerMapsUrl(o);
         const validCoords = hasValidCoords(o);
+        const isLast = o.status === 'กำลังส่ง' && roundSortEnabled && i === list.length - 1;
         return `
           <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 min-w-0">
-                ${o.status === 'กำลังส่ง' && roundSortEnabled ? `<span class="w-6 h-6 rounded-full bg-rose-600 text-white text-xs font-extrabold flex items-center justify-center shrink-0">${stopNumber}</span>` : ''}
+                ${o.status === 'กำลังส่ง' && roundSortEnabled ? `<span class="w-6 h-6 rounded-full ${isLast ? 'bg-slate-900' : 'bg-rose-600'} text-white text-xs font-extrabold flex items-center justify-center shrink-0">${isLast ? '🏁' : stopNumber}</span>` : ''}
                 <span class="font-mono text-xs font-bold text-slate-900 truncate">${esc(o.order_code || o.id)}</span>
                 ${o.status === 'กำลังส่ง' && roundSortEnabled && legKm !== null ? `<span class="text-[11px] text-rose-700 bg-rose-50 px-2 py-0.5 rounded-full font-semibold shrink-0">~${legKm.toFixed(1)} กม.</span>` : ''}
               </div>

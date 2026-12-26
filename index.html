@@ -112,7 +112,7 @@
         </div>
         <div class="min-w-0">
           <h1 id="shopTitle" class="text-base sm:text-lg font-bold text-stone-900 truncate">DOO YONG Coffee</h1>
-          <p class="text-xs text-stone-500 truncate">ส่งฟรี 0–5 กม. • เกิน 5 กม. กม.ละ 2 บาท</p>
+          <p id="deliveryPolicyText" class="text-xs text-stone-500 truncate">ส่งฟรี 0–5 กม. • เกิน 5 กม. กม.ละ 2 บาท</p>
         </div>
       </div>
 
@@ -325,6 +325,7 @@
       lng: Number(CFG.shopLng || 98.298319),
       freeDeliveryKm: 5,
       ratePerExtraKm: 2,
+      maxDeliveryKm: 20,
       liffId: CFG.liffId || '2013248887-n8K8Mhqo',
       shopSlug: SHOP_SLUG,
       logoUrl: 'LOGO.png',
@@ -458,7 +459,29 @@
         }
       });
     }
+    function applyDeliveryPolicy(shop) {
+      const st = shop?.settings || {};
+      const freeKm = Math.max(0, Number(st.freeDeliveryKm ?? 5));
+      const rateKm = Math.max(0, Number(st.ratePerExtraKm ?? 2));
+      const maxKm = Math.max(freeKm, Number(st.maxDeliveryKm ?? 20));
 
+      SHOP_CONFIG.freeDeliveryKm = freeKm;
+      SHOP_CONFIG.ratePerExtraKm = rateKm;
+      SHOP_CONFIG.maxDeliveryKm = maxKm;
+
+      const policyEl = document.getElementById('deliveryPolicyText');
+      if (policyEl) {
+        policyEl.textContent = freeKm > 0
+          ? `ส่งฟรี 0–${freeKm} กม. • เกิน ${freeKm} กม. กม.ละ ${rateKm} บาท`
+          : `คิดค่าส่งตั้งแต่ กม. แรก (กม.ละ ${rateKm} บาท)`;
+      }
+
+      if (!state.customerCoords) {
+        state.distanceStatusText = freeKm > 0
+          ? `ระยะทาง 0–${freeKm} กม. ส่งฟรี • เกิน ${freeKm} กม. คิดเพิ่มกม.ละ ${rateKm} บาท`
+          : `ระยะทางตามถนน • คิดค่าส่งกม.ละ ${rateKm} บาท (สูงสุด ${maxKm} กม.)`;
+      }
+    }
     function renderCategoryTabs() {
       const dynamicCats = [...new Set(state.menuItems.map(m => m.category || 'ทั่วไป'))];
       const tabs = ['ทั้งหมด', ...dynamicCats];
@@ -530,8 +553,8 @@
         const km = Math.round((data.routes[0].distance / 1000) * 100) / 100;
         state.distanceKm = String(km);
         state.roadRouteGeometry = data.routes[0].geometry;
-        state.distanceStatusText = km > 20
-          ? `ระยะทางขับรถ ${km.toFixed(2)} กม. • เกินระยะส่ง 20 กม. ร้านไม่สามารถจัดส่งได้`
+        state.distanceStatusText = km > SHOP_CONFIG.maxDeliveryKm
+          ? `ระยะทางขับรถ ${km.toFixed(2)} กม. • เกินระยะส่ง ${SHOP_CONFIG.maxDeliveryKm} กม. ร้านไม่สามารถจัดส่งได้`
           : `ระยะทางตามถนน ${km.toFixed(2)} กม. • ${km > SHOP_CONFIG.freeDeliveryKm ? `ค่าส่ง ${Math.ceil(km - SHOP_CONFIG.freeDeliveryKm) * SHOP_CONFIG.ratePerExtraKm} บาท` : 'ส่งฟรี'}`;
       } catch (_) {
         state.distanceKm = '';
@@ -655,7 +678,9 @@
       if (!name) return { valid: false, message: 'กรุณากรอกชื่อลูกค้าครับ' };
       if (!/^0\d{8,9}$/.test(phone)) return { valid: false, message: 'กรุณากรอกเบอร์โทร 9–10 หลักที่ขึ้นต้นด้วย 0 ครับ' };
       if (state.deliveryMode === 'delivery' && !state.customerCoords) return { valid: false, message: 'กรุณากด GPS หรือปักหมุดตำแหน่งจัดส่งบนแผนที่ก่อนสั่งครับ' };
-      if (state.deliveryMode === 'delivery' && Number(state.distanceKm) > 20) return { valid: false, message: 'เกินระยะทางจัดส่ง 20 กม. ครับ' };
+      if (state.deliveryMode === 'delivery' && Number(state.distanceKm) > SHOP_CONFIG.maxDeliveryKm) {
+        return { valid: false, message: `เกินระยะทางจัดส่ง ${SHOP_CONFIG.maxDeliveryKm} กม. ครับ` };
+      }
       if (state.shopExpired) return { valid: false, message: 'ร้านหมดอายุหรือถูกระงับการใช้งานชั่วคราวครับ' };
       if (!state.storeOpen) return { valid: false, message: 'ขณะนี้ร้านปิดรับออเดอร์ครับ' };
       return { valid: true, name, phone };
@@ -845,6 +870,7 @@
           }
           applyShopTheme(res.shop);
           applyShopLocation(res.shop);
+          applyDeliveryPolicy(res.shop);
           state.shopExpired = !!res.expired;
 
           const shopLiffId = (res.shop.settings?.liffId || res.shop.liffId || '').trim();

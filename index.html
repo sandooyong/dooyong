@@ -582,6 +582,9 @@
       ];
       if (state.deliveryMode === 'delivery') {
         lines.push(`📍 ระยะทาง: ${state.distanceKm || 0} กม.`);
+        if (state.customerCoords) {
+          lines.push(`🗺️ พิกัด: ${state.customerCoords.lat.toFixed(6)}, ${state.customerCoords.lng.toFixed(6)}`);
+        }
         if (state.addressNote.trim()) lines.push(`🏠 ที่อยู่: ${state.addressNote.trim()}`);
       }
       lines.push('--- รายการ ---');
@@ -636,6 +639,8 @@
           customerPhone: check.phone,
           deliveryMode: state.deliveryMode,
           distanceKm: state.deliveryMode === 'delivery' ? parseFloat(state.distanceKm || 0) : 0,
+          customerLat: state.deliveryMode === 'delivery' && state.customerCoords ? state.customerCoords.lat : null,
+          customerLng: state.deliveryMode === 'delivery' && state.customerCoords ? state.customerCoords.lng : null,
           addressNote: state.deliveryMode === 'delivery' ? state.addressNote.trim() : '',
           items: state.cart.map(i => ({
             productId: i.id,

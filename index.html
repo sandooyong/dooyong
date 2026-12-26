@@ -49,6 +49,24 @@
     </div>
   </div>
 
+  <!-- Modal พรีวิวสลิปของลูกค้า -->
+  <div id="mySlipPreviewModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+    <div id="mySlipPreviewBackdrop" class="fixed inset-0 bg-stone-950/60 backdrop-blur-[2px]"></div>
+    <div class="relative z-10 w-full max-w-md bg-white rounded-3xl shadow-2xl border border-stone-200 overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-5 py-4 text-white flex items-center justify-between shrink-0" style="background:var(--brand-primary)">
+        <div>
+          <p id="mySlipOrderCode" class="text-[11px] text-amber-200 font-mono">ORD-...</p>
+          <h2 class="text-base font-bold">พรีวิวสลิปที่คุณส่ง</h2>
+        </div>
+        <button id="mySlipPreviewCloseBtn" type="button" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white text-sm font-bold">✕</button>
+      </div>
+      <div class="p-4 space-y-3 overflow-y-auto">
+        <img id="mySlipPreviewImg" src="" alt="พรีวิวสลิป" class="w-full max-h-[60vh] object-contain rounded-2xl bg-stone-50 border border-stone-200 p-2" />
+        <p id="mySlipPreviewError" class="hidden text-xs text-rose-600 font-medium"></p>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal QR Pay + อัปโหลดสลิป -->
   <div id="qrPayModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
     <div id="qrPayBackdrop" class="fixed inset-0 bg-stone-950/60 backdrop-blur-[2px]"></div>
@@ -622,6 +640,26 @@
       document.getElementById('qrPayModal').classList.remove('hidden');
     }
 
+    async function previewMySlip(orderId, orderCode) {
+      const modal = document.getElementById('mySlipPreviewModal');
+      const img = document.getElementById('mySlipPreviewImg');
+      const err = document.getElementById('mySlipPreviewError');
+      document.getElementById('mySlipOrderCode').textContent = orderCode || orderId;
+      img.src = '';
+      img.classList.remove('hidden');
+      err.classList.add('hidden');
+      modal.classList.remove('hidden');
+      try {
+        const res = await api(`my-slip-url?orderId=${encodeURIComponent(orderId)}`);
+        if (!res?.signedUrl) throw new Error('ไม่พบลิงก์พรีวิวสลิป');
+        img.src = res.signedUrl;
+      } catch (e) {
+        img.classList.add('hidden');
+        err.textContent = e.message || 'โหลดพรีวิวสลิปไม่สำเร็จ';
+        err.classList.remove('hidden');
+      }
+    }
+
     async function handleSubmitOrder() {
       if (state.isSubmitting) return;
       if (!state.cart.length) return showToast('กรุณาเลือกเครื่องดื่มก่อนครับ');
@@ -741,8 +779,12 @@
                     <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${o.status === 'ผิดพลาด' ? 'bg-rose-100 text-rose-700' : o.status === 'ส่งสำเร็จแล้ว' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${o.status === 'ส่งสำเร็จแล้ว' ? 'ส่งสำเร็จแล้ว ✓' : escHtml(o.status)}</span>
                   </div>
                   <p class="text-xs text-stone-700">${escHtml(itemsText)}</p>
+                  ${o.error_reason ? `<p class="text-xs text-rose-600 font-semibold">เหตุผล: ${escHtml(o.error_reason)}</p>` : ''}
                   <div class="flex justify-between text-xs text-stone-500"><span>รวม ${Number(o.grand_total || 0)} บาท</span><span>${o.created_at ? new Date(o.created_at).toLocaleString('th-TH') : ''}</span></div>
-                  ${['รอชำระเงิน', 'รอตรวจสลิป', 'ผิดพลาด'].includes(o.status) && !state.shopExpired ? `<button type="button" onclick="editOrderSlip('${escHtml(o.id)}','${escHtml(o.order_code || o.id)}',${Number(o.grand_total) || 0})" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">แนบ/แก้ไขสลิป</button>` : ''}
+                  <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                    ${o.slip_path ? `<button type="button" onclick="previewMySlip('${escHtml(o.id)}','${escHtml(o.order_code || o.id)}')" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200">🖼️ พรีวิวสลิปที่ส่ง</button>` : ''}
+                    ${['รอชำระเงิน', 'รอตรวจสลิป', 'ผิดพลาด'].includes(o.status) && !state.shopExpired ? `<button type="button" onclick="editOrderSlip('${escHtml(o.id)}','${escHtml(o.order_code || o.id)}',${Number(o.grand_total) || 0})" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">แนบ/แก้ไขสลิป</button>` : ''}
+                  </div>
                 </div>`;
             }).join('')
           : '<p class="text-xs text-stone-400">ยังไม่พบประวัติออเดอร์</p>';
@@ -936,7 +978,7 @@
       const uploadBtn = document.getElementById('uploadSlipBtn');
       if (uploadBtn) uploadBtn.disabled = state.shopExpired;
     }
-    
+
     function setFavicon(url) {
       const src = String(url || 'LOGO.png').trim();
       const applyLink = (href, type = 'image/png') => {
@@ -966,7 +1008,6 @@
           ctx.closePath();
           ctx.clip();
 
-          // crop แบบ cover ไม่ให้รูปเบี้ยว
           const ratio = Math.max(size / img.width, size / img.height);
           const w = img.width * ratio;
           const h = img.height * ratio;
@@ -1007,6 +1048,8 @@
 
     document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('toastCloseBtn').onclick = () => document.getElementById('toastBanner').classList.add('hidden');
+      document.getElementById('mySlipPreviewCloseBtn').onclick = () => document.getElementById('mySlipPreviewModal').classList.add('hidden');
+      document.getElementById('mySlipPreviewBackdrop').onclick = () => document.getElementById('mySlipPreviewModal').classList.add('hidden');
       document.getElementById('qrModalCloseBtn').onclick = () => document.getElementById('qrPayModal').classList.add('hidden');
       document.getElementById('qrPayBackdrop').onclick = () => document.getElementById('qrPayModal').classList.add('hidden');
       document.getElementById('uploadSlipBtn').onclick = handleUploadSlip;

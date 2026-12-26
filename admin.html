@@ -77,38 +77,58 @@
       </div>
     </div>
 
-    <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
+    <!-- ซ่อนเป็นค่าเริ่มต้น + ปุ่มลูกศรขวาสุดกดดูแบบเต็ม -->
+    <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      <button id="toggleScheduleBarBtn" type="button" aria-expanded="false" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition">
+        <div class="min-w-0">
           <h2 class="text-sm font-bold text-slate-900">เวลาเปิด-ปิดร้าน & ปิดเฉพาะกิจ (7 วัน)</h2>
-          <p id="scheduleStatusHint" class="text-xs text-slate-500">อ้างอิงเวลาไทย (Asia/Bangkok)</p>
+          <p id="scheduleStatusHint" class="text-xs text-slate-500 truncate">อ้างอิงเวลาไทย (Asia/Bangkok)</p>
         </div>
-        <label class="flex items-center gap-2 text-xs font-bold text-slate-700">
-          <input id="scheduleEnabledChk" type="checkbox" checked /> เปิดใช้ตารางเวลาอัตโนมัติ
-        </label>
-      </div>
+        <span class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 shrink-0">
+          <span id="scheduleBarLabel">ดูแบบเต็ม</span>
+          <span id="scheduleBarArrow" class="text-base leading-none">▸</span>
+        </span>
+      </button>
 
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-        <input id="closeReasonInput" type="text" placeholder="เหตุผลปิดเฉพาะกิจ (เช่น หยุดทำธุระ)" class="px-3 py-2 rounded-xl border sm:col-span-2" />
-        <div class="flex items-center gap-1.5">
-          <input id="tempCloseUntilInput" type="datetime-local" class="px-2.5 py-2 rounded-xl border flex-1" />
-          <button id="clearTempCloseBtn" type="button" class="px-2.5 py-2 rounded-xl bg-slate-100 font-bold">ล้าง</button>
+      <div id="scheduleBarBody" class="hidden px-4 pb-4 pt-3 border-t border-slate-100 space-y-3">
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <label class="flex items-center gap-2 text-xs font-bold text-slate-700">
+            <input id="scheduleEnabledChk" type="checkbox" checked /> เปิดใช้ตารางเวลาอัตโนมัติ
+          </label>
         </div>
-      </div>
 
-      <div id="weeklyScheduleGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2 text-xs"></div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+          <input id="closeReasonInput" type="text" placeholder="เหตุผลปิดเฉพาะกิจ (เช่น หยุดทำธุระ)" class="px-3 py-2 rounded-xl border sm:col-span-2" />
+          <div class="flex items-center gap-1.5">
+            <input id="tempCloseUntilInput" type="datetime-local" class="px-2.5 py-2 rounded-xl border flex-1" />
+            <button id="clearTempCloseBtn" type="button" class="px-2.5 py-2 rounded-xl bg-slate-100 font-bold">ล้าง</button>
+          </div>
+        </div>
 
-      <div class="flex justify-end">
-        <button id="saveScheduleBtn" type="button" class="px-4 py-2 rounded-xl text-white text-xs font-bold" style="background:var(--brand-primary)">บันทึกเวลาเปิด-ปิดร้าน</button>
+        <div id="weeklyScheduleGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2 text-xs"></div>
+
+        <div class="flex justify-end">
+          <button id="saveScheduleBtn" type="button" class="px-4 py-2 rounded-xl text-white text-xs font-bold" style="background:var(--brand-primary)">บันทึกเวลาเปิด-ปิดร้าน</button>
+        </div>
       </div>
     </div>
 
-    <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-bold text-slate-900">จัดการสต็อกเมนู (เปิด/ปิดขายทันที)</h2>
-        <span id="productCountLabel" class="text-xs text-slate-500">0 รายการ</span>
+    <!-- ซ่อนเป็นค่าเริ่มต้น + ปุ่มลูกศรขวาสุดกดดูแบบเต็ม -->
+    <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      <button id="toggleStockBarBtn" type="button" aria-expanded="false" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition">
+        <div class="min-w-0">
+          <h2 class="text-sm font-bold text-slate-900">จัดการสต็อกเมนู (เปิด/ปิดขายทันที)</h2>
+          <p id="productCountLabel" class="text-xs text-slate-500">0 รายการ</p>
+        </div>
+        <span class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 shrink-0">
+          <span id="stockBarLabel">ดูแบบเต็ม</span>
+          <span id="stockBarArrow" class="text-base leading-none">▸</span>
+        </span>
+      </button>
+
+      <div id="stockBarBody" class="hidden px-4 pb-4 pt-3 border-t border-slate-100">
+        <div id="productStockList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
       </div>
-      <div id="productStockList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
     </div>
 
     <div id="ordersList" class="space-y-3"></div>
@@ -198,6 +218,18 @@
       return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
+    function setCollapsible(btnId, bodyId, labelId, arrowId, open) {
+      const btn = document.getElementById(btnId);
+      const body = document.getElementById(bodyId);
+      const label = document.getElementById(labelId);
+      const arrow = document.getElementById(arrowId);
+      if (!btn || !body) return;
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      body.classList.toggle('hidden', !open);
+      if (label) label.textContent = open ? 'ซ่อน' : 'ดูแบบเต็ม';
+      if (arrow) arrow.textContent = open ? '▾' : '▸';
+    }
+
     function toBangkokDatetimeLocal(isoString) {
       if (!isoString) return '';
       const d = new Date(isoString);
@@ -263,7 +295,7 @@
       renderScheduleForm();
       if (openState) {
         document.getElementById('scheduleStatusHint').textContent = openState.isOpen
-          ? 'สถานะปัจจุบัน: เปิดรับออเดอร์'
+          ? 'สถานะปัจจุบัน: เปิดรับออเดอร์ • อ้างอิงเวลาไทย (Asia/Bangkok)'
           : `สถานะปัจจุบัน: ปิด (${openState.closedReasonText || ''})`;
       }
       updateStoreButton();
@@ -367,7 +399,8 @@
     }
 
     function renderProducts() {
-      document.getElementById('productCountLabel').textContent = `${products.length} รายการ`;
+      const activeCount = products.filter(p => p.enabled).length;
+      document.getElementById('productCountLabel').textContent = `เปิดขาย ${activeCount} / ${products.length} รายการ`;
       document.getElementById('productStockList').innerHTML = products.map(p => `
         <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70">
           <div class="min-w-0">
@@ -637,12 +670,23 @@
       document.getElementById('logoutBtn').classList.remove('hidden');
       selectedDate = getTodayBangkokKey();
       document.getElementById('filterDateInput').value = selectedDate;
+      setCollapsible('toggleScheduleBarBtn', 'scheduleBarBody', 'scheduleBarLabel', 'scheduleBarArrow', false);
+      setCollapsible('toggleStockBarBtn', 'stockBarBody', 'stockBarLabel', 'stockBarArrow', false);
       const ok = await resolveMemberShop();
       if (!ok) return;
       setActiveShopSlug(activeShopSlug);
       await loadStoreProducts();
       await loadOrders();
     }
+
+    document.getElementById('toggleScheduleBarBtn').onclick = () => {
+      const next = document.getElementById('scheduleBarBody').classList.contains('hidden');
+      setCollapsible('toggleScheduleBarBtn', 'scheduleBarBody', 'scheduleBarLabel', 'scheduleBarArrow', next);
+    };
+    document.getElementById('toggleStockBarBtn').onclick = () => {
+      const next = document.getElementById('stockBarBody').classList.contains('hidden');
+      setCollapsible('toggleStockBarBtn', 'stockBarBody', 'stockBarLabel', 'stockBarArrow', next);
+    };
 
     document.getElementById('adminLoginBtn').onclick = async () => {
       const errEl = document.getElementById('adminLoginError');
@@ -666,7 +710,7 @@
         updateStoreButton();
         if (res.openState) {
           document.getElementById('scheduleStatusHint').textContent = res.openState.isOpen
-            ? 'สถานะปัจจุบัน: เปิดรับออเดอร์'
+            ? 'สถานะปัจจุบัน: เปิดรับออเดอร์ • อ้างอิงเวลาไทย (Asia/Bangkok)'
             : `สถานะปัจจุบัน: ปิด (${res.openState.closedReasonText || ''})`;
         }
       } catch (e) { alert(e.message); }
@@ -697,7 +741,7 @@
         closeReason = payload.closeReason;
         temporaryClosedUntil = payload.temporaryClosedUntil || '';
         document.getElementById('scheduleStatusHint').textContent = res.openState?.isOpen
-          ? 'สถานะปัจจุบัน: เปิดรับออเดอร์'
+          ? 'สถานะปัจจุบัน: เปิดรับออเดอร์ • อ้างอิงเวลาไทย (Asia/Bangkok)'
           : `สถานะปัจจุบัน: ปิด (${res.openState?.closedReasonText || ''})`;
         alert('บันทึกเวลาเปิด-ปิดเรียบร้อยแล้ว');
       } catch (e) { alert(e.message); }

@@ -83,6 +83,7 @@
         <div class="min-w-0">
           <h2 class="text-sm font-bold text-slate-900">เวลาเปิด-ปิดร้าน & ปิดเฉพาะกิจ (7 วัน)</h2>
           <p id="scheduleStatusHint" class="text-xs text-slate-500 truncate">อ้างอิงเวลาไทย (Asia/Bangkok)</p>
+          <p id="deliveryPolicyHint" class="text-xs text-slate-500 truncate">นโยบายค่าส่ง: กำลังโหลด...</p>
         </div>
         <span class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 shrink-0">
           <span id="scheduleBarLabel">ดูแบบเต็ม</span>
@@ -329,6 +330,15 @@
       temporaryClosedUntil = st.temporaryClosedUntil || '';
       if (st.schedule && typeof st.schedule === 'object') shopSchedule = { ...shopSchedule, ...st.schedule };
       renderScheduleForm();
+      const freeKm = Math.max(0, Number(st.freeDeliveryKm ?? 5));
+      const ratePerKm = Math.max(0, Number(st.ratePerExtraKm ?? 2));
+      const maxKm = Math.max(freeKm, Number(st.maxDeliveryKm ?? 20));
+      const policyEl = document.getElementById('deliveryPolicyHint');
+      if (policyEl) {
+        policyEl.textContent = freeKm > 0
+          ? `นโยบายค่าส่ง: ส่งฟรี 0–${freeKm} กม. • เกิน ${freeKm} กม. กม.ละ ${ratePerKm} บาท • สูงสุด ${maxKm} กม.`
+          : `นโยบายค่าส่ง: คิดค่าส่งตั้งแต่ กม. แรก (กม.ละ ${ratePerKm} บาท) • สูงสุด ${maxKm} กม.`;
+      }
       if (openState) {
         document.getElementById('scheduleStatusHint').textContent = openState.isOpen
           ? 'สถานะปัจจุบัน: เปิดรับออเดอร์ • อ้างอิงเวลาไทย (Asia/Bangkok)'

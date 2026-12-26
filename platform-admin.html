@@ -59,7 +59,10 @@
             <input id="qrUrl" placeholder="URL QR Pay" class="border rounded-xl px-3 py-2 text-sm" />
             <input id="lat" type="number" step="any" placeholder="ละติจูด (lat) เช่น 8.371476" class="border rounded-xl px-3 py-2 text-sm" />
             <input id="lng" type="number" step="any" placeholder="ลองจิจูด (lng) เช่น 98.298319" class="border rounded-xl px-3 py-2 text-sm" />
-            <input id="liffId" placeholder="LINE LIFF ID รายร้าน (เช่น 2013248887-...)" class="sm:col-span-2 border rounded-xl px-3 py-2 text-sm" />
+            <input id="freeDeliveryKm" type="number" step="0.1" min="0" placeholder="ส่งฟรีถึงกี่ กม. (เช่น 5 หรือ 0)" class="border rounded-xl px-3 py-2 text-sm" />
+            <input id="ratePerExtraKm" type="number" step="1" min="0" placeholder="ค่าส่งส่วนเกินต่อ กม. (บาท เช่น 2)" class="border rounded-xl px-3 py-2 text-sm" />
+            <input id="maxDeliveryKm" type="number" step="0.5" min="0" placeholder="ระยะส่งสูงสุด กม. (เช่น 20)" class="border rounded-xl px-3 py-2 text-sm" />
+            <input id="liffId" placeholder="LINE LIFF ID รายร้าน (เช่น 2013248887-...)" class="border rounded-xl px-3 py-2 text-sm" />
 
             <div class="sm:col-span-2 bg-slate-50 border rounded-xl p-3 space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
@@ -337,6 +340,9 @@
       $('qrUrl').value = '';
       $('lat').value = '';
       $('lng').value = '';
+      $('freeDeliveryKm').value = '5';
+      $('ratePerExtraKm').value = '2';
+      $('maxDeliveryKm').value = '20';
       $('liffId').value = '';
       $('primaryColor').value = '#0f172a';
       $('accentColor').value = '#2563eb';
@@ -365,6 +371,9 @@
       $('qrUrl').value = st.qrImageUrl || '';
       $('lat').value = st.lat ?? selectedShop.lat ?? '';
       $('lng').value = st.lng ?? selectedShop.lng ?? '';
+      $('freeDeliveryKm').value = st.freeDeliveryKm ?? 5;
+      $('ratePerExtraKm').value = st.ratePerExtraKm ?? 2;
+      $('maxDeliveryKm').value = st.maxDeliveryKm ?? 20;
       $('liffId').value = st.liffId || selectedShop.liffId || '';
       $('primaryColor').value = st.primaryColor || '#0f172a';
       $('accentColor').value = st.accentColor || '#2563eb';
@@ -503,6 +512,9 @@
         const rawLng = $('lng').value.trim();
         const parsedLat = rawLat === '' ? undefined : Number(rawLat);
         const parsedLng = rawLng === '' ? undefined : Number(rawLng);
+        const freeDeliveryKm = Math.max(0, Number($('freeDeliveryKm').value === '' ? 5 : $('freeDeliveryKm').value));
+        const ratePerExtraKm = Math.max(0, Number($('ratePerExtraKm').value === '' ? 2 : $('ratePerExtraKm').value));
+        const maxDeliveryKm = Math.max(freeDeliveryKm, Number($('maxDeliveryKm').value === '' ? 20 : $('maxDeliveryKm').value));
         const liffId = $('liffId').value.trim();
         const payload = {
           id: $('shopId').value || undefined,
@@ -516,6 +528,9 @@
             qrImageUrl: $('qrUrl').value.trim(),
             lat: Number.isFinite(parsedLat) ? parsedLat : null,
             lng: Number.isFinite(parsedLng) ? parsedLng : null,
+            freeDeliveryKm,
+            ratePerExtraKm,
+            maxDeliveryKm,
             liffId,
             primaryColor: $('primaryColor').value,
             accentColor: $('accentColor').value,
